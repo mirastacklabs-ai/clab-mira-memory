@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: Apache-2.0
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      labs:
+        description: "Space-separated lab ids to replay (empty: every lab)"
+        type: string
+        default: ""
+      repeat:
+        description: "How many times to replay each of the labs above"
+        type: string
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make lint DOCKER=docker
+
+  image:
+    name: image (${{ matrix.arch }})
+    needs: lint
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: amd64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image DOCKER=docker LAB_DOCKER=docker
+      - run: make image-smoke LAB_DOCKER=docker
+      - name: Save the image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version=$(awk '$1 == "version:" {print $2}' course.yaml)
+          docker save "ghcr.io/mirastacklabs-ai/mira-memory-node:$version" | zstd -o "node-$ARCH.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node-${{ matrix.arch }}
+          path: node-${{ matrix.arch }}.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+
+  replay:
+    name: replay (${{ matrix.arch }})
+    needs: image
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, arch: amd64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-${{ matrix.arch }}
+      - name: Load the image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          zstd -dc "node-$ARCH.tar.zst" | docker load
+      - run: make dev-mira
+      - name: Verify the labs
+        shell: bash # pipefail
+        env:
+          LABS: ${{ inputs.labs }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          export MIRA_LAB_HOME="$RUNNER_TEMP/mira-home"
+          .dev/mira course add ./
+          if [ -z "${LABS// /}" ]; then
+            .dev/mira lab verify --all --course memory --verbose 2>&1 | tee verify.log
+            exit 0
+          fi
+          [[ "${REPEAT:=1}" =~ ^[0-9]+$ ]] || { echo "repeat must be a number"; exit 1; }
+          read -ra labs <<<"$LABS"
+          rc=0
+          for i in $(seq 1 "$REPEAT"); do
+            for id in "${labs[@]}"; do
+              echo "=== $id run $i/$REPEAT"
+              .dev/mira lab verify "$id" --course memory --verbose 2>&1 | tee -a verify.log || rc=1
+            done
+          done
+          exit "$rc"
+      - name: List containers
+        if: failure()
+        run: docker ps -a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || inputs.labs != ''
+        with:
+          name: verify-log-${{ matrix.arch }}
+          path: verify.log
