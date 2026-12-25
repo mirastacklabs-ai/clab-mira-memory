@@ -5,7 +5,7 @@
 # Tokens: restart stale slow stall victim uncapped layout down.
 . /opt/lab/common.sh
 
-K=15          # ms of database memory stall allowed per second
+K=10          # ms of database memory stall allowed per second
 R=100         # pages of its file the database may read back per second
 DOWN_GRACE=15 # seconds the api or the backup may be away (a restart)
 ring=/run/m8/slo

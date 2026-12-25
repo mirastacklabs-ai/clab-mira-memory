@@ -43,7 +43,7 @@ checks:
     node: node
     cmd: sh /opt/lab/check-stall.sh
     expect:
-      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 15}
+      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 4}
     hints:
       - "`cat /sys/fs/cgroup/svc/*/memory.pressure`: who stalls? Then `memory.stat` file vs anon per child."
       - "Either cap the group that streams through the cache, or protect the db's working set with `memory.low`."
@@ -108,9 +108,9 @@ solution:
       end=$(($(date +%s) + 150)); v=
       while [ "$(date +%s)" -lt "$end" ]; do
         v=$(sh /opt/lab/check-stall.sh 2>/dev/null)
-        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 10)}' && break
+        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 3)}' && break
       done
-      awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 15)}' ||
+      awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 4)}' ||
         { echo "$v"; grep -H . /sys/fs/cgroup/svc/*/memory.current /sys/fs/cgroup/svc/*/memory.max /sys/fs/cgroup/svc/*/memory.pressure; false; }
   - task: t3
     node: node
