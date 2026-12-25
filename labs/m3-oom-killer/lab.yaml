@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m3-oom-killer
+course: memory
+module: M3
+title: Overcommit and the OOM killer
+summary: A database keeps dying. Find who killed it and why, then make the kernel pick another victim, for good.
+topology: m3-oom-killer.clab.yml
+telemetry: false
+ready:
+  timeout: 120s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready && grep -qE '^oom_kill [1-9]' /sys/fs/cgroup/svc/memory.events &&
+        grep -qE ' exit name=m3-db .*signal=9$' /var/log/m3/run.log
+tasks:
+  - id: t1
+    title: Who died, and why?
+  - id: t2
+    title: Protect the database
+checks:
+  - id: t1-diag
+    task: t1
+    desc: the saved victim, its pid and the protected service match what happened
+    node: node
+    cmd: sh /opt/lab/check-diag.sh
+    expect:
+      number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - |-
+        `cat /sys/fs/cgroup/svc/memory.events`, then read `/var/log/m3/run.log` (or `dmesg | grep -i oom`).
+      - |-
+        Compare `cat /proc/<pid>/oom_score_adj` for the three services, and note the pid of an m3-db that died by
+        signal 9.
+  - id: t2-survive
+    task: t2
+    desc: an OOM kill happens in svc, the batch job is the victim and m3-db keeps running
+    node: node
+    cmd: sh /opt/lab/check-survive.sh
+    expect:
+      number: {regex: '^survive=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "The kernel kills the highest `/proc/<pid>/oom_score`. Two adjustments push it the wrong way."
+      - |-
+        Fix both lines in `/etc/m3/services.conf`; a supervisor reads them only when it restarts a service.
+  - id: t2-persist
+    task: t2
+    desc: the protection is in the running database and in the service configuration
+    node: node
+    cmd: sh /opt/lab/check-persist.sh
+    expect:
+      number: {regex: '^persist=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "A value written to `/proc/<pid>/oom_score_adj` is gone after the next restart."
+      - "The live value and the conf must both protect m3-db, and the batch job must not be shielded."
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      log=/var/log/m3/run.log; f=/root/results/m3-oom.txt
+      for i in $(seq 1 20); do grep -qE ' exit name=m3-db .*signal=9$' $log && break; sleep 1; done
+      pid=$(sed -nE 's/^[0-9]+ exit name=m3-db pid=([0-9]+) status=[0-9]+ signal=9$/\1/p' $log | tail -n 1)
+      printf 'victim=m3-db\nvictim_pid=%s\nprotected=m3-batch\n' "$pid" > $f
+      [ -n "$pid" ] || { cat $f; tail -n 20 $log; false; }
+  - task: t2
+    node: node
+    timeout: 60s
+    cmd: |-
+      c=/etc/m3/services.conf; s=/sys/fs/cgroup/svc
+      sed -i -E 's/^(m3-db[[:space:]]+)[+-]?[0-9]+/\1-1000/; s/^(m3-batch[[:space:]]+)[+-]?[0-9]+/\10/' $c
+      old=$(pgrep -o -x m3-db)
+      pkill -TERM -x m3-db; pkill -TERM -x m3-batch
+      new=
+      for i in $(seq 1 20); do
+        new=$(pgrep -o -x m3-db)
+        [ -n "$new" ] && [ "$new" != "$old" ] && [ "$(cat /proc/$new/oom_score_adj)" = -1000 ] && [ -s /run/m3/db.stats ] && break
+        sleep 1
+      done
+      k0=$(awk '$1 == "oom_kill" {print $2}' $s/memory.events); k=$k0
+      for i in $(seq 1 30); do
+        k=$(awk '$1 == "oom_kill" {print $2}' $s/memory.events); [ "$k" -gt "$k0" ] && break
+        sleep 1
+      done
+      [ -n "$new" ] && [ "$k" -gt "$k0" ] && [ "$(pgrep -x m3-db)" = "$new" ] ||
+        { echo "old=$old new=$new now=$(pgrep -x m3-db) oom_kill=$k0..$k"; cat $c; tail -n 12 /var/log/m3/run.log; false; }
