@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# M6: one node running a supervised batch service inside its own cgroup. It starts in files/start.sh (spoilers).
+name: m6-cgroup-limits
+topology:
+  defaults:
+    kind: linux
+  nodes:
+    node:
+      kind: linux
+      image: ghcr.io/mirastacklabs-ai/mira-memory-node:0.1.0
+      image-pull-policy: IfNotPresent
+      memory: 1Gb
+      binds:
+        - files:/opt/lab:ro
+      exec:
+        - sh /opt/lab/start.sh
