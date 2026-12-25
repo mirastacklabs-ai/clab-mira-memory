@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m2-page-cache
+course: memory
+module: M2
+title: Free vs available
+summary: Read a cgroup's cache and anonymous memory, then fix an alert that pages on page cache.
+topology: m2-page-cache.clab.yml
+telemetry: false
+ready:
+  timeout: 180s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready &&
+        awk '$1 == "file" {f = $2} END {exit !(f >= 300 * 1048576)}' /sys/fs/cgroup/app/memory.stat &&
+        tail -n1 /run/m2/alert.log | grep -q ' ALERT '
+tasks:
+  - id: t1
+    title: Read the real numbers
+  - id: t2
+    title: Fix the alert
+checks:
+  - id: t1-diag
+    task: t1
+    desc: the saved cache and anonymous sizes match the live memory.stat of the app cgroup
+    node: node
+    cmd: sh /opt/lab/check-diag.sh
+    expect:
+      number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "`free -m` shows the whole VM. This node's memory is a cgroup: `ls /sys/fs/cgroup/app`."
+      - "`memory.stat` lists bytes per kind: `anon` and `file` are the two you need; convert to MiB."
+  - id: t2-quiet
+    task: t2
+    desc: the alert stays OK while the service's memory is full of page cache
+    node: node
+    cmd: sh /opt/lab/check-quiet.sh
+    expect:
+      number: {regex: '^quiet=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Which part of `memory.current` would the kernel give back if a program asked for it?"
+      - "Subtract the reclaimable part (`memory.stat`) from `memory.current` before you compare with the limit."
+  - id: t2-fires
+    task: t2
+    desc: the alert still pages when anonymous memory takes most of the limit
+    node: node
+    cmd: sh /opt/lab/check-fires.sh
+    expect:
+      number: {regex: '^fires=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "An alert that never fires is not a fix: the check fills the cgroup with memory that can't be reclaimed."
+      - "Keep the comparison with `threshold_pct`, but on the memory that can't be reclaimed."
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      s=/sys/fs/cgroup/app/memory.stat; f=/root/results/m2-diag.txt
+      awk '$1 == "file" {c = int($2 / 1048576)} $1 == "anon" {a = int($2 / 1048576)}
+        END {printf "cache_mb=%d\nanon_mb=%d\n", c, a}' $s > $f
+      grep -qx 'cache_mb=[1-9][0-9]*' $f && grep -qx 'anon_mb=[1-9][0-9]*' $f || { cat $f $s; false; }
+  - task: t2
+    node: node
+    timeout: 30s
+    cmd: |-
+      cat > /tmp/m2-memalert <<'SH'
+      #!/bin/sh
+      # Page on memory that cannot be reclaimed: everything charged except the page cache.
+      set -eu
+      conf=/etc/m2/alert.conf
+      cg=$(sed -n 's/^cgroup=//p' "$conf")
+      limit=$(sed -n 's/^threshold_pct=//p' "$conf")
+      current=$(cat "$cg/memory.current")
+      max=$(cat "$cg/memory.max")
+      file=$(awk '$1 == "file" {print $2}' "$cg/memory.stat")
+      used_pct=$(((current - file) * 100 / max))
+      if [ "$used_pct" -ge "$limit" ]; then
+          echo "ALERT used_pct=$used_pct"
+      else
+          echo "OK used_pct=$used_pct"
+      fi
+      SH
+      install -m 755 /tmp/m2-memalert /usr/local/bin/m2-memalert
+      line=$(/usr/local/bin/m2-memalert); echo "$line"
+      case $line in OK*) ;; *) cat /sys/fs/cgroup/app/memory.current /sys/fs/cgroup/app/memory.stat; false ;; esac

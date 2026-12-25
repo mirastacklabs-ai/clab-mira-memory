@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Page when the service's memory use passes the threshold.
+set -eu
+conf=/etc/m2/alert.conf
+cg=$(sed -n 's/^cgroup=//p' "$conf")
+limit=$(sed -n 's/^threshold_pct=//p' "$conf")
+
+current=$(cat "$cg/memory.current")
+max=$(cat "$cg/memory.max")
+used_pct=$((current * 100 / max))
+
+if [ "$used_pct" -ge "$limit" ]; then
+	echo "ALERT used_pct=$used_pct"
+else
+	echo "OK used_pct=$used_pct"
+fi
