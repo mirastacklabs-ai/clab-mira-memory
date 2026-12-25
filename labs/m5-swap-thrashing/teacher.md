@@ -71,6 +71,10 @@ Growth of `workingset_refault_file` in the `memory.stat` of the live `m5-db`'s c
 The threshold is under a tenth of the best broken value and far above the fixed one. CI has not measured this metric.
 The ready probe waits for this counter to rise.
 
+The fixed rows above and below were measured at 512M. With the largest data file (304 MiB) 512M did not hold: up to
+114 refaults/s and 10.9 ms/s after the cache had filled. The solution therefore uses 544M, which gave 0 refaults/s and
+0.0 ms/s in 20 samples of 20 with that file (colima-mira).
+
 ### t2-work
 
 Needs: `m5-db` and `m5-indexer` alive, both started within 300 s of the node's PID 1 (start time, field 22 of

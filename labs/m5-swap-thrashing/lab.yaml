@@ -88,7 +88,7 @@ solution:
     node: node
     timeout: 240s
     cmd: |-
-      echo 512M > /sys/fs/cgroup/db/memory.max
+      echo 544M > /sys/fs/cgroup/db/memory.max
       # Warm the cache from inside the db's cgroup, at 16 MiB/s.
       sh -c 'echo $$ >/sys/fs/cgroup/db/cgroup.procs
         n=$(($(stat -c %s "$1") / 1048576))
