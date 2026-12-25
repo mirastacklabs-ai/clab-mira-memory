@@ -148,7 +148,7 @@ Evidence: two `VmRSS` readings with times (`/proc/<pid>/status`, `pidstat -r`, `
 ## m5: swap and thrashing
 
 Concept: thrashing is evicting pages that are needed again at once. Signs: refaults
-(`workingset_refault_file`), stalls (PSI), low throughput. PSI `some` is the share of time at least one task was
+(`workingset_refault_file`), stalls (PSI). Throughput may still look normal on a fast disk. PSI `some` is the share of time at least one task was
 stalled on memory; `full` is the share when all non-idle tasks were stalled together. `avg10`, `avg60` and
 `avg300` are percentages; `total` is microseconds, so compare two readings. Swap would let the kernel push out
 idle anonymous pages; without it they are pinned and only file pages can go. `vm.swappiness` only balances anon

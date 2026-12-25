@@ -13,7 +13,8 @@ if job=$(job_mb); then
 	*[!0-9:]*) echo "memory.max and memory.high must both be numbers, not 'max'" >&2 ;;
 	*)
 		if [ "$max" -le $((512 * 1048576)) ] && [ "$max" -ge $(((job + 16) * 1048576)) ] &&
-			[ "$high" -ge $((job * 1048576)) ] && [ "$high" -lt "$max" ]; then
+			[ "$high" -ge $((job * 1048576)) ] && [ "$high" -ge "$(cat "$cg/memory.peak")" ] &&
+			[ "$high" -lt "$max" ]; then
 			ok=1
 		else
 			echo "max=$max high=$high do not fit the job with headroom" >&2

@@ -27,15 +27,18 @@ first if part of it has left the cache. Measured on arm64:
 
 ### t2-alert
 
-Runs two states in an order taken from `/dev/urandom`, and runs the alert once in each. It prints `alert_ok=1` only
+Runs two states in an order taken from `/dev/urandom`, and runs the alert 3 times in each (0.5 s limit per run). A
+state counts only when all 3 answers agree, so a random or alternating alert gets `NA`. It prints `alert_ok=1` only
 when the quiet state gave `OK` and the fill state gave `ALERT`. Both states do the same things: read a temporary
 sparse file until `app` is full of page cache (no disk I/O), then start a probe, compiled from the lab's read-only
 source, under a random name with `oom_score_adj` 1000. The probe gets its size on stdin: about 4 MiB in the quiet
 state, enough to bring anonymous memory to 88 % of the limit in the fill state. The check gives `NA` when a state is
 not reached (in the fill state: anonymous memory below 85 % of `memory.max`). It needs `m2-api` running in `app`, the
-cgroup limits unchanged and `/etc/m2/alert.conf` unchanged (`threshold_pct=40`). Afterwards it re-reads the archive.
+cgroup limits unchanged and `/etc/m2/alert.conf` unchanged (`threshold_pct=40`). Afterwards it re-reads the archive, within what is left of the check's 20 s.
 
-Measured on arm64 (colima-mira), each run 11 to 12 s:
+Known shortcut: an alert keyed on the probe's age or CPU time only games the check. Ask what the alert measures.
+
+Measured on arm64 (colima-mira), each run 10 to 11 s:
 
 | Alert | cache full (quiet state) | anonymous memory high (fill state) | `alert_ok` |
 |---|---|---|---|

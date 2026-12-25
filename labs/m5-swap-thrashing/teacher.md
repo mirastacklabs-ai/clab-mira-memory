@@ -17,7 +17,7 @@
 ## Checks
 
 Measured on colima-mira (arm64, kernel 7.3.6, `/sys/kernel/mm/lru_gen/enabled` = `0x0001`, overlayfs, no swap).
-CI probe (8 + 8 `t2-psi` samples on amd64 and arm64, kernel 7.0, MGLRU on): see `t2-psi`. While broken, `m5-db` uses
+CI: see [CI ranges](#ci-ranges). While broken, `m5-db` uses
 about 4 % of one CPU: it is waiting, not computing.
 
 PSI counts only the wait for **workingset** refaults: pages the kernel still remembers as part of the working set. How
@@ -30,7 +30,8 @@ thrashes. `workingset_refault_file` counts every evicted page read back, so `t2-
 `cgroup` ends `/db`, `hog` is `m5-indexer`, `hog_pid` is the live oldest `m5-indexer`, and that process holds at least
 180 MiB of anonymous memory. While the indexer is in `/db` the saved path must be exactly `/db`; after it has been
 moved, a saved path ending in `/db` still counts. Broken (5 runs, no file): `diag_ok=0`. Fixed (5 runs, right file): 1.
-A saved `/x/db` with the indexer in `/db` gives 0.
+A saved `/x/db` with the indexer in `/db` gives 0. An indexer started more than 300 s after
+the node's PID 1, or after `m5-db`, gives 0.
 
 ### t2-psi
 
@@ -41,16 +42,13 @@ Memory stall time (`some`, `total=` delta) of the cgroup of the live `m5-db`, in
 |---|---|---|
 | Broken, start to 5 min after start, over several starts | more than 30 | 10.6 to 25.0 (usually 15 to 24) |
 | Broken, a later start | 5 | 15.3 to 62.5 |
-| Broken, CI amd64 | 8 | 9.1 to 41.7 |
-| Broken, CI arm64 | 8 | 9.8 to 12.6 |
-| Fixed, CI amd64 and arm64 | 8 each | 0.0 to 0.3 |
 | Fixed by the solution (cache warmed) | 5 | 0.0 |
 | Broken after moving the indexer to `batch` | 5 | 12.7 to 23.8 |
 | Fixed (`db` at 512M), 0 to 50 s after the change (refilling) | one run, every 8 s | 18.1 falling to 3.5 |
 | Fixed, 55 s or more after the change | more than 10 | 0.0 to 1.3 |
 
-The worst fixed sample once the cache has refilled (1.3) times 1.5 is under 4, and the best broken sample (9.1, CI)
-times 0.5 is over 4. While the cache refills a correct fix can still fail: wait a minute or two, or read the file once
+The worst fixed sample once the cache has refilled (1.3) times 1.5 is under 4, and the best broken sample (9.1, an
+earlier CI probe, whose fixed samples reached 0.3) times 0.5 is over 4. While the cache refills a correct fix can still fail: wait a minute or two, or read the file once
 from inside `db` as the solution does. A busy disk makes each refault slower, so a single sample taken during the refill
 can jump (12.7 was seen once).
 
@@ -67,19 +65,37 @@ Growth of `workingset_refault_file` in the `memory.stat` of the live `m5-db`'s c
 | Broken (colima-mira) | 5 | 1381 to 1765 |
 | Fixed by the solution | 5 | 0 |
 
-The threshold is under a tenth of the best broken value and far above the fixed one. CI has not measured this metric.
+The threshold is under a tenth of the best broken value and far above the fixed one. CI values are under CI ranges.
 The ready probe waits for this counter to rise.
+
+The fixed rows above and below were measured at 512M. With the largest data file (304 MiB) 512M did not hold: up to
+114 refaults/s and 10.9 ms/s after the cache had filled. The solution therefore uses 544M, which gave 0 refaults/s and
+0.0 ms/s in 20 samples of 20 with that file (colima-mira).
 
 ### t2-work
 
 Needs: `m5-db` and `m5-indexer` alive, both started within 300 s of the node's PID 1 (start time, field 22 of
-`/proc/<pid>/stat`) and the indexer not after the database; `batch` `memory.max` a number of at most 160M; the indexer in `/db` or `/batch` with at least 180 MiB of anonymous memory;
-`m5-db` in `/db`, not frozen or stopped; `db` `memory.max` a number of at most 768M; `data.db` not shrunk or
-hole-punched and mapped by `m5-db`; `memory.max` minus `db`'s `anon` at least the file size; three samples of
-`/run/m5/stats` fresh, advancing and at least 3200 `ops_s` (80 % of the 4000 the lab asks for). Broken (5 runs): 0. Fixed (5 runs): 1.
+`/proc/<pid>/stat`) and the indexer not after the database; `batch` `memory.max` a number of at most 160M; the indexer
+in `/db` or `/batch` with at least 180 MiB of anonymous memory; `db`'s `anon` at least 180 MiB (the index is still
+charged to `db`); `m5-db` in `/db`, not frozen or stopped; `db` `memory.max` a number of at most 768M; `data.db` not
+shrunk or hole-punched and mapped by `m5-db`; `memory.max` minus `db`'s `anon` at least the file size; three samples
+of `/run/m5/stats` fresh, advancing and at least 3200 `ops_s` (80 % of the 4000 the lab asks for). Broken (5 runs): 0.
+Fixed (5 runs): 1.
 
 Rejected: killing the indexer and restarting it in `batch` with `batch` `memory.max` raised (stalls and refaults end,
-`work_ok=0`), and restarting it outside the limited groups and then moving it to `batch`.
+`work_ok=0`), and starting it outside the limited groups (even with `m5-db` restarted after it) and then moving it to
+`batch`: its memory is then not charged to `db`.
+
+### CI ranges
+
+CI (GitHub runners, kernel 7.0, 4 vCPU, MGLRU on), 8 broken / 8 fixed:
+
+| Check | Arch | Broken | Fixed |
+|---|---|---|---|
+| `t2-psi` (ms/s) | amd64 | 12.3 to 75.0 | 0.0 |
+| `t2-psi` (ms/s) | arm64 | 11.1 to 90.6 | 0.0 |
+| `t2-refaults` (/s) | amd64 | 1677 to 2035 | 0 |
+| `t2-refaults` (/s) | arm64 | 1891 to 2326 | 0 |
 
 ## Sim pitfalls
 

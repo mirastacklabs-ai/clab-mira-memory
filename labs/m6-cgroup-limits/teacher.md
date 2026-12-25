@@ -18,40 +18,42 @@ The job size `JOB_MB` is 120 to 150 MiB, random per start. `memory.max` starts a
 
 ### t1-diag
 
-`diag_ok=1` when `oom_kills` is between 2 and the live `oom_kill`, `peak_mb` is within 15 % of `JOB_MB`, and the live
-`memory.peak` of `app` is at least `JOB_MB` MiB. The last condition means a job has actually fitted: a guessed number
-in the file alone does not pass.
+`diag_ok=1` when `oom_kills` is the live `oom_kill` or up to 2 below it (and at least 2), `peak_mb` is within 3 MiB of
+the live `memory.peak` of `app` and at least `JOB_MB`, and that live peak holds a whole job. The last condition means a
+job has actually fitted: a number typed without measuring does not pass. One job's peak is 122 to 152 MiB.
 
-Measured on colima-mira (arm64), 5 fresh starts, `JOB_MB` 121 to 150: broken `diag_ok=0`, peak pinned at 96 MiB; after
-the solution `diag_ok=1`, peak 122 to 152 MiB.
+Measured on colima-mira (arm64), 5 fresh starts, `JOB_MB` 136 to 149: broken `diag_ok=0` x5; after the solution
+`diag_ok=1` x5 (peak 138 to 151 MiB, `oom_kill` 20). The fixed file `oom_kills=2 peak_mb=135` read `diag_ok=0` in 5 of
+5 starts, both broken and fixed.
 
 ### t2-nokill
 
-`kills_60s`: live `oom_kill` minus the value 60 samples ago in `/run/m6/mon.log`. Needs 60 recent samples and a
-running `m6-worker` in `app`; `m6-mon.sh` alive, the log written in the last 5 s and its last `oom_kill` equal to the
-live `memory.events` value; otherwise `NA`.
+`kills_60s=0` only on kernel evidence: the running `m6-worker` in `app` started at least 60 s ago
+(`/proc/<pid>/stat`), and `oom_kill`, `oom` and `max` in `memory.events` stand still for 4 s. `oom` and `max` catch a
+worker that cannot be killed and hangs at the limit. `mon.log` does not decide the result; when the check fails it
+only supplies the number of kills to show (else `NA`).
 
-Measured on colima-mira, 5 runs each: broken 14, 14, 14, 15, 14; fixed 0, 0, 0, 0, 0. The bound is 0: any kill in the
-window is the fault itself, and the fixed limit leaves 64 MiB of room, so no kill can occur.
+Measured on colima-mira, 5 runs each: broken 13, 14, 13, 14, 13; fixed 0, 0, 0, 0, 0. The broken number falls to about
+6 once the supervisor backs off to 10 s (from the 20th kill in a row), and can be `NA`.
 
 ### t2-jobs
 
-`jobs_60s`: rise of the job counter over the same window; bound 10. When it rose, `app` must also be seen holding at
-least 90 % of a job.
+`jobs_60s`: rise of the job counter over the last 60 samples of `/run/m6/mon.log`; bound 6 (§5: worst fixed 14 → at most 9; broken 0; 6 leaves room for slower CI runners). When it rose, `app` must
+also be seen holding at least 90 % of a job.
 
-Measured on colima-mira, 5 runs each: broken 0, 0, 0, 0, 0; fixed 17, 16, 17, 17, 16. The bound 10 is 0.63 of the worst
-fixed value.
+Measured on colima-mira, 5 runs each: broken 0, 0, 0, 0, 0; fixed 14, 14, 15, 16, 14 (VM shared with other labs). The
+bound 6 is 0.43 of the worst fixed value (14).
 
 ### t2-limits
 
-`limits_ok=1` when `memory.max` is a number from `JOB_MB` + 16 MiB to 512 MiB and `memory.high` is a number from
-`JOB_MB` MiB to below `memory.max`.
+`limits_ok=1` when `memory.max` is a number from `JOB_MB` + 16 MiB to 512 MiB and `memory.high` is a number at least
+`JOB_MB` MiB, at least the live `memory.peak`, and below `memory.max`.
 
-Measured on colima-mira, 5 runs each: broken 0 (`memory.high` is `max`, `memory.max` below `JOB_MB`); fixed 1.
+Measured on colima-mira, 5 runs each: broken 0 x5; fixed 1 x5. `memory.high` 1 MiB under the peak read 0.
 
 ## Sim pitfalls
 
-- After a change, the 60 s window still holds the old kills. Wait a full minute before `mira lab check`.
+- After a change, the 60 s window still holds the old kills. Wait at least 70 seconds before `mira lab check`.
 - `free` and `/proc/meminfo` show the whole VM, not `app`.
 - The tutor's `show` cannot read `memory.peak` or `memory.high`: ask the learner to run `cat` and paste the output.
 - Writing to `memory.peak` does not reset what `cat` shows.

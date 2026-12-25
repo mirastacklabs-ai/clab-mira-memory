@@ -22,7 +22,7 @@ page cache for a data file of 272 to 304 MiB.
 Give the database's cgroup room for the file and for what is already charged to it:
 
 ```sh
-echo 512M > /sys/fs/cgroup/db/memory.max
+echo 544M > /sys/fs/cgroup/db/memory.max
 # read the file back once from inside db, at 16 MiB/s, so the cache fills in about 20 s
 sh -c 'echo $$ >/sys/fs/cgroup/db/cgroup.procs
   n=$(($(stat -c %s /var/lib/m5/data.db) / 1048576)); i=0
@@ -46,4 +46,4 @@ cat /sys/fs/cgroup/db/memory.current    # unchanged
 mira lab solution --apply
 ```
 
-It raises `db`'s limit to 512M, warms the cache and waits for the refaults and stalls to end.
+It raises `db`'s limit to 544M, warms the cache and waits for the refaults and stalls to end.

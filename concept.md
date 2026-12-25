@@ -55,7 +55,7 @@ telemetry: {exporters: [host], dashboards: dashboards/}
 ## 7. Telemetry
 
 Host exporter: meminfo, PSI memory, per-cgroup memory.current/events, swap in/out, page faults.
-Dashboards: `memory-overview.json`, `cgroup-memory.json`.
+Dashboards: `memory-overview.json`, `node-cgroup-memory.json` (named so `memory-overview` sorts first, which the panel frames).
 
 ## 8. Milestones
 

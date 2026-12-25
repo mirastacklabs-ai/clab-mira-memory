@@ -45,5 +45,5 @@ Never pass `--name` to `mira lab start`: the default name keeps containers uniqu
 - `expect.regex` sees the raw stdout. A trailing newline defeats `$`, so print an anchored value with
   `printf 'key=%s' "$v"`, not `echo`.
 - Files are installed without the exec bit: run scripts as `sh /opt/lab/x.sh`, or `install -m 755` them in `start.sh`.
-- Every topology sets `topology.defaults.kind: linux` and every `lab.yaml` sets `telemetry: false`.
+- Every topology sets `topology.defaults.kind: linux`. Telemetry comes from course.yaml; develop with `lab start --no-telemetry`.
 - A node shares the VM's kernel: `/proc/meminfo` and `/proc/pressure` are VM-wide, so checks never read them.
