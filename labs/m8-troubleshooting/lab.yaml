@@ -14,7 +14,8 @@ ready:
         test -f /run/mira/ready && test -s /run/m5/stats && test -s /run/m8/slo &&
         p=$(pgrep -o -x m4-api) && a=$(awk '$1 == "VmRSS:" {print $2}' /proc/$p/status) && sleep 2 &&
         test "$(awk '$1 == "VmRSS:" {print $2}' /proc/$p/status)" -gt "$a" &&
-        awk '$1 == "some" {sub(/^total=/, "", $5); exit !($5 > 0)}' /sys/fs/cgroup/svc/db/memory.pressure
+        f=$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/svc/db/memory.stat) && sleep 2 &&
+        test "$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/svc/db/memory.stat)" -gt "$f"
 tasks:
   - id: t1
     title: Stop the leak spreading

@@ -6,6 +6,7 @@
 . /opt/lab/common.sh
 
 K=15          # ms of database memory stall allowed per second
+R=100         # pages of its file the database may read back per second
 DOWN_GRACE=15 # seconds the api or the backup may be away (a restart)
 ring=/run/m8/slo
 sum=/run/m8/slo.sum
@@ -30,11 +31,13 @@ db_stats() {
 	}' /run/m5/stats 2>/dev/null || echo stale
 }
 
+refaults() { awk '$1 == "workingset_refault_file" { print $2 }' $cg/svc/db/memory.stat 2>/dev/null; }
+
 psi_total() { awk '$1 == "some" { sub(/^total=/, "", $5); print $5 }' $cg/svc/db/memory.pressure 2>/dev/null; }
 
 adj() { cat "/proc/$1/oom_score_adj" 2>/dev/null; }
 
-last_db='' last_total='' last_ns='' away_api=0 away_backup=0
+last_db='' last_rf='' last_total='' last_ns='' away_api=0 away_backup=0
 while :; do
 	r=
 	db=$(svcpid m5-db)
@@ -49,13 +52,15 @@ while :; do
 	[ -z "$s" ] || r="$r $s"
 
 	total=$(psi_total)
+	rf=$(refaults)
 	ns=$(date +%s%N)
-	if [ -n "$total" ] && [ -n "$last_total" ]; then
-		[ $(((total - last_total) * 1000000)) -le $((K * (ns - last_ns))) ] || r="$r stall"
+	if [ -n "$total" ] && [ -n "$last_total" ] && [ -n "$rf" ] && [ -n "$last_rf" ]; then
+		[ $(((total - last_total) * 1000000)) -le $((K * (ns - last_ns))) ] &&
+			[ $(((rf - last_rf) * 1000000000)) -le $((R * (ns - last_ns))) ] || r="$r stall"
 	else
 		r="$r stall"
 	fi
-	last_total=$total last_ns=$ns
+	last_total=$total last_rf=$rf last_ns=$ns
 
 	ok=1
 	[ -z "$db" ] || { a=$(adj "$db"); [ -z "$a" ] || [ "$a" -le -500 ] || ok=0; }
