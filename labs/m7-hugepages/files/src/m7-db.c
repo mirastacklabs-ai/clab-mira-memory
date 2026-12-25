@@ -13,7 +13,7 @@
 #define PAGE 4096UL
 #define HUGE_SIZE (2 * MIB)
 #define READS 100000
-#define PERIOD_NS 200000000L
+#define PERIOD_NS 500000000L
 
 static void die(const char *what)
 {
@@ -92,7 +92,7 @@ int main(void)
 		if (hugepages && madvise(arena, len, MADV_HUGEPAGE) != 0)
 			die("madvise");
 		for (size_t off = 0; off < len; off += PAGE)
-			arena[off] = (unsigned char)off;
+			arena[off] = (unsigned char)((off >> 12) | 1); // non-zero pages
 		for (int i = 0; i < READS; i++) {
 			x ^= x << 13;
 			x ^= x >> 7;

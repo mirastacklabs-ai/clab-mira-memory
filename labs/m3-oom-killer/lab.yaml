@@ -28,7 +28,8 @@ checks:
       number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
     hints:
       - |-
-        `cat /sys/fs/cgroup/svc/memory.events`, then read `/var/log/m3/run.log` (or `dmesg | grep -i oom`).
+        `cat /sys/fs/cgroup/svc/memory.events`, then read `/var/log/m3/run.log` (or
+        `dmesg | grep -E 'Killed process [0-9]+ \(m3-'`).
       - |-
         Compare `cat /proc/<pid>/oom_score_adj` for the three services, and note the pid of an m3-db that died by
         signal 9.

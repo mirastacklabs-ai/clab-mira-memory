@@ -14,3 +14,5 @@ show_allowlist:
   - pidstat
   - top
   - cat /proc/*
+# Lab panel dashboards. The panel frames the first one by file name.
+telemetry: {exporters: [host], dashboards: dashboards/}

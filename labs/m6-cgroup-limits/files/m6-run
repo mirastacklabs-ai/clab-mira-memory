@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Supervisor: run m6-worker and start it again after it exits: 3 s after a
+# signal 9 exit, 1 s otherwise.
+while :; do
+	m6-worker
+	rc=$?
+	wait_s=1
+	[ "$rc" -ne 137 ] || wait_s=3
+	echo "$(date +%s) m6-worker exited with status $rc, restarting in $wait_s s"
+	sleep "$wait_s"
+done

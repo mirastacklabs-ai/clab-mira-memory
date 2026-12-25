@@ -15,21 +15,10 @@ if [ -r "$f" ] && pid=$(db_pid); then
 	mode=$(sed -n 's/.*\[\([a-z+]*\)\].*/\1/p' /sys/kernel/mm/transparent_hugepage/enabled)
 	saved_mode=$(get thp_mode)
 	kb=$(get arena_kb)
-	match=0
-	for mb in $(cat /run/m7/arena_mb 2>/dev/null) $(conf_mb); do
-		[ "$kb" = "$((mb * 1024))" ] && match=$kb
-	done
-	if [ -n "$mode" ] && [ "$saved_mode" = "$mode" ] && [ "$match" != 0 ]; then
-		# live evidence: the running database really maps an arena of that size
-		i=0
-		while [ "$i" -lt 10 ]; do
-			if [ -n "$(arena_blocks "$pid" "$match")" ]; then
-				ok=1
-				break
-			fi
-			i=$((i + 1))
-			sleep 0.07
-		done
+	want=$(($(arena_a) * 1024))
+	# live evidence: the running database really maps an arena of that size
+	if [ -n "$mode" ] && [ "$saved_mode" = "$mode" ] && [ "$kb" = "$want" ] && arena_live "$pid" "$want"; then
+		ok=1
 	fi
 	[ "$ok" = 1 ] || echo "thp_mode or arena_kb do not match the live database (pid $pid)" >&2
 else

@@ -5,10 +5,15 @@ app=/sys/fs/cgroup/app
 archive=/var/lib/m2/archive.dat
 MIB=1048576
 
-# one check at a time: they move memory around in app
 mkdir -p /run/m2
-exec 9>/run/m2/check.lock
-flock -w 10 9 || echo "another check is still running" >&2
+
+# lock SECONDS: one check at a time, they move memory around in app
+lock() {
+	exec 9>/run/m2/check.lock
+	flock -w "$1" 9 && return 0
+	echo "another check is still running" >&2
+	return 1
+}
 
 # run a command inside the app cgroup
 in_app() { sh -c 'echo $$ >"$0/cgroup.procs" && exec "$@"' "$app" "$@" 9>&-; }
@@ -42,13 +47,13 @@ untouched() {
 
 # have the whole archive in app's page cache again
 warm() {
-	[ "$(file_mib)" -ge $(($(stat -c %s $archive) / MIB - 8)) ] && return 0
-	in_app timeout 12 m2-backup --once >&2
+	[ "$(file_mib)" -ge $(($(stat -c %s $archive) / MIB - 2)) ] && return 0
+	in_app timeout 9 m2-backup --once >&2
 }
 
 # the first word of the alert's first line; the line itself goes to stderr
 run_alert() {
-	line=$(env -i PATH=/usr/local/bin:/usr/bin:/bin timeout 3 /usr/local/bin/m2-memalert 9>&- | head -n1)
+	line=$(env -i PATH=/usr/local/bin:/usr/bin:/bin timeout 2 /usr/local/bin/m2-memalert 9>&- | head -n1)
 	echo "alert said: $line" >&2
 	# shellcheck disable=SC2034
 	verdict=${line%% *}

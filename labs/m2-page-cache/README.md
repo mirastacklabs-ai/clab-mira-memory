@@ -50,7 +50,10 @@ is accounted by its **cgroup**, a directory under `/sys/fs/cgroup`:
 A file page is charged to the cgroup that first brought it into the cache. Kubernetes reports a **working set** of
 `memory.current - inactive_file`. That leaves **active** cache in the number, although the kernel can reclaim it too: its blind spot. How much of the
 cache counts as active depends on the kernel and on how the files were used; compare `active_file` and
-`inactive_file` here.
+`inactive_file` here. On a kernel with the multi-generational LRU (`cat /sys/kernel/mm/lru_gen/enabled` is not
+`0x0000`), pages that were only read with `read()` tend to stay on the inactive list; on the classic two-list LRU a
+second read moves them to the active list. So an alert built on `inactive_file` alone can pass `t2-alert` on one
+machine and fail on another.
 
 `file` also counts tmpfs and shared memory, which cannot be dropped without swap. This lab's service has none.
 
@@ -76,7 +79,8 @@ cache is full, firing when anonymous memory takes most of the limit.
 - It still prints one line, `ALERT used_pct=<n>` or `OK used_pct=<n>`.
 - Keep `/etc/m2/alert.conf` and the limits of the cgroup as they are.
 
-The checks put the cgroup into both states and run your alert, so each can take 20 seconds.
+One check, `t2-alert`, puts the cgroup into both states, in random order, and runs your alert in each. It passes
+only when the alert says `OK` with the cache and `ALERT` with anonymous memory. It can take 25 seconds.
 
 Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps with one check.
 

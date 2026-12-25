@@ -17,8 +17,11 @@ Lab briefs: `docs/plans/labs/mN.md`. Instructor kit: `teacher/`. Template course
 
 ## Course rules
 
-- Core floor: `core: ">=0.3.0"` (the AI tutor: `teacher:` and `show_allowlist`); no `vm:` or `telemetry:` block. Labs set `telemetry: false` and
-  `topology.defaults.kind: linux`, and run scripts as `sh /opt/lab/x.sh` (installed files lose exec bits).
+- Core floor: `core: ">=0.3.0"` (the AI tutor: `teacher:`, `show_allowlist`, `telemetry: {exporters: [host]}` with two
+  dashboards); no `vm:` block. Labs set `topology.defaults.kind: linux` and run scripts as `sh /opt/lab/x.sh` (installed files
+  lose exec bits). `lab verify` never deploys telemetry; `lab start` adds Grafana and VictoriaMetrics (~365 MiB, Grafana on
+  port 13000), so development runs use `lab start --no-telemetry`, and only one telemetry lab runs at a time.
+- Tutor session rules live in `teacher/session-rules.md`; `make sync-rules` copies them into every lab's teacher.md.
 - Node image: `ghcr.io/mirastacklabs-ai/mira-memory-node:<version>` (debian:trixie-slim, tini). Fault apps compile
   at lab start.
 - Memory safety: every node sets containerlab `memory:` (at most `1Gb`); every lab cgroup sets `memory.max` and
