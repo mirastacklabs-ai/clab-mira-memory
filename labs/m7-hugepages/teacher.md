@@ -17,34 +17,42 @@ database's cgroup (`/sys/fs/cgroup/db/memory.stat`) has `thp_fault_alloc`, the c
 
 ## Checks
 
-The arena (`A`) is 96 to 160 MiB, chosen at deploy. Measurements: colima-mira, arm64, kernel 7.3.6, 8 CPUs, THP
+The arena (`A`) is 96 to 160 MiB, a multiple of 2: `A = 96 + 2 * (s % 33)`, where `s` is the start time of PID 1 (field 22 of
+`/proc/1/stat`). `start.sh` writes it to the config; every check derives it again, so editing the config or a saved file
+cannot change what is expected. Measurements: colima-mira, arm64, kernel 7.3.6, 8 CPUs, THP
 `madvise`, defrag `madvise`, 2 MiB PMD. mTHP (`hugepages-*kB/enabled`): 16, 32, 64, 128, 256, 512 and 1024 kB are
-`never`, 2048 kB is `inherit`. An environment with mTHP enabled for a smaller size would lower the broken values (up to
-16 times with 64 kB): measure there before trusting the threshold. amd64 and the CI runners: measured by CI.
+`never`, 2048 kB is `inherit`. The CI runners (amd64 and arm64) show the same: 2048 kB `inherit`, the others `never`. An environment with mTHP enabled for a smaller size would lower the broken values (up to
+16 times with 64 kB): measure there before trusting the threshold. CI (amd64 and arm64): broken 29184 to 29696 and fixed 57 to 58 faults per
+query (measured with the earlier pace of 5 queries a second).
 
 ### t1-diag
 
-`thp_mode` must be the live bracketed mode and `arena_kb` the arena size in kB (`A` x 1024, or `arena_mb` x 1024 from
-the config), and the running database must have a mapping of that `Size`. Before the solution `diag_ok=0`, after it 1.
+`thp_mode` must be the live bracketed mode and `arena_kb` must be `A` x 1024, and the running database must have a
+mapping of that `Size`. Without the file `diag_ok=0`; with the right file 1, broken (5 runs) and fixed (5 runs)
+alike. A config and file claiming a 2 MiB arena give 0.
 
 ### t2-faults
 
 Minor faults of the database divided by queries, over at least 4 s. Threshold: at most 2000.
 
-| State | `A` = 96 | `A` = 120 (4 runs) | `A` = 160 |
-|---|---|---|---|
-| broken (`hugepages=off`) | 24576 | 30720 | 40960 |
-| fixed (`hugepages=on`) | 48 | 60 | 80 |
+| State | `A` = 96 | `A` = 116 (5 runs) | `A` = 120 (4 runs) | `A` = 160 |
+|---|---|---|---|---|
+| broken (`hugepages=off`) | 24576 | 29696 | 30720 | 40960 |
+| fixed (`hugepages=on`) | 48 | 58 | 60 | 80 |
 
 The threshold is 25 times the worst fixed value and under a tenth of the best broken one, which leaves room for some
 huge page faults falling back to 4 KiB pages. It prints `NA` when the database is not running in its limited cgroup,
-when `arena_mb` was changed, or when the query count does not advance or runs faster than 5 a second.
+when `arena_mb` was changed or the database has no arena of `A` x 1024 kB, or when the query count does not advance or
+runs faster than 2 a second.
 
 ### t2-thp
 
 An arena mapping of the original size must have `hg` in `VmFlags` and at least 25 % of it in `AnonHugePages`, with
-`arena_mb` unchanged and queries still running. Broken (6 runs): no `hg`, `AnonHugePages` 0 %. Fixed (6 runs): `hg`,
-`AnonHugePages` 100 %. Host mode `always` without `madvise` gives no `hg`, so it does not pass.
+`arena_mb` unchanged and queries still running. Broken (5 runs): `thp_ok=0`, no `hg`. Fixed (5 runs): `thp_ok=1`, `hg`,
+`AnonHugePages` 118784 kB of a 116 MiB arena (100 %).
+
+Rejected: a 2 MiB arena (config edited, database restarted) gives `faults_per_op=NA` and `thp_ok=0`, also after the
+config is restored while the small database keeps running. Host mode `always` without `madvise` gives no `hg`, so it does not pass.
 
 ## Sim pitfalls
 

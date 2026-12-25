@@ -5,8 +5,8 @@
 . /opt/lab/db.sh
 
 ok=0
-a=$(cat /run/m7/arena_mb 2>/dev/null)
-if pid=$(db_pid) && db_limited "$pid" && [ -n "$a" ] && [ "$(conf_mb)" = "$a" ]; then
+a=$(arena_a)
+if pid=$(db_pid) && db_limited "$pid" && [ "$(conf_mb)" = "$a" ]; then
 	kb=$((a * 1024))
 	o1=$(stat_ops)
 	huge=0
