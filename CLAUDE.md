@@ -30,7 +30,7 @@ Lab briefs: `docs/plans/labs/mN.md`. Instructor kit: `teacher/`. Template course
 - Thresholds follow plan §5: threshold ≥ 1.5 × worst fixed value and ≤ 0.5 × best broken value, over at least 5
   broken and 5 fixed runs on both architectures. The last hint stops one step before the answer.
 - m8 reuses m3, m4 and m5 files byte-identically: `make sync-m8`, checked by `make sync-m8-check`.
-- CPU pins: m5 → CPU 6, m7 → CPU 5, m8 → CPU 7. Never run two labs that pin the same CPU at once.
+- CPU pins: m3 → CPU 4, m5 → CPU 6, m7 → CPU 5, m8 → CPU 7 (compute owns 1–3). Never run two labs that pin the same CPU at once.
 
 ## Commands (containers only; install nothing on the host)
 
