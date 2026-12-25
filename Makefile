@@ -36,14 +36,32 @@ SYNC_M8 := m1-virtual-memory:src/Makefile m3-oom-killer:m3-run m4-memory-leak:sr
 HOST_WRITE := (>|tee +(-a +)?)[ "']*/(proc/sys/vm|sys/kernel/mm)/|sysctl +(-[a-z]*w|[^|;]*vm\.[a-z_]+=)|(/proc/sys/vm|/sys/kernel/mm)/[^"]*", *("[wa]|O_WR|O_RDWR)|drop_caches
 export HOST_WRITE
 
+# teacher/session-rules.md (without its title) goes into every teacher.md, between markers, before "## Learning goals".
+define RULES_AWK
+NR == FNR { if (FNR > 1 && (n || length($$0))) rule[++n] = $$0; next }
+$$0 == "<!-- session-rules:begin -->" { skip = 1; next }
+$$0 == "<!-- session-rules:end -->" { skip = 0; blank = 1; next }
+skip { next }
+blank { blank = 0; if ($$0 == "") next }
+$$0 == "## Learning goals" && !done {
+  print "<!-- session-rules:begin -->"
+  for (i = 1; i <= n; i++) print rule[i]
+  print "<!-- session-rules:end -->"; print ""; done = 1
+}
+{ print }
+END { if (skip || !done) exit 1 }
+endef
+export RULES_AWK
+
 .DEFAULT_GOAL := help
-.PHONY: help lint lint-md lint-sh lint-yaml version-check contract-check sync-m8 sync-m8-check validate dev-mira \
+.PHONY: help lint lint-md lint-sh lint-yaml version-check contract-check sync-m8 sync-m8-check sync-rules sync-rules-check \
+        telemetry-flip validate dev-mira \
         image image-smoke course.tar.gz verify clean
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-15s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
-lint: lint-md lint-sh lint-yaml version-check contract-check sync-m8-check validate ## All checks
+lint: lint-md lint-sh lint-yaml version-check contract-check sync-m8-check sync-rules-check validate ## All checks
 
 lint-md: ## Lint Markdown
 	$(RUN) $(MDLINT_IMAGE) "**/*.md"
@@ -66,9 +84,9 @@ version-check: ## course.yaml version == every topology image tag (== TAG withou
 	if [ -n "$${TAG:-}" ] && [ "$${TAG#v}" != "$(VERSION)" ]; then echo "FAIL: tag $$TAG != version $(VERSION)"; rc=1; fi; \
 	exit $$rc
 
-contract-check: ## telemetry off, defaults.kind, memory: 1Gb, no host-wide writes, src/Makefile identical to m1's
-	@rc=0; for d in labs/*/; do d=$${d%/}; \
-	  grep -qE '^telemetry: false$$' $$d/lab.yaml || { echo "FAIL: $$d/lab.yaml needs 'telemetry: false'"; rc=1; }; \
+contract-check: ## telemetry off (unless course.yaml has telemetry), defaults.kind, memory: 1Gb, no host-wide writes, src/Makefile identical to m1's
+	@rc=0; tel=; if grep -q '^telemetry:' course.yaml; then tel=1; fi; for d in labs/*/; do d=$${d%/}; \
+	  [ -n "$$tel" ] || grep -qE '^telemetry: false$$' $$d/lab.yaml || { echo "FAIL: $$d/lab.yaml needs 'telemetry: false'"; rc=1; }; \
 	  awk '/^  [a-z]/ {d = ($$1 == "defaults:")} d && /^    kind: linux$$/ {ok=1} END {exit !ok}' $$d/*.clab.yml \
 	    || { echo "FAIL: $$d topology needs topology.defaults.kind: linux"; rc=1; }; \
 	  awk '/^  [a-z]/ {s = $$1} s == "nodes:" && /^    [a-zA-Z0-9_-]+:/ {n++} s == "nodes:" && /^      memory: 1Gb$$/ {m++} END {exit !(n && n == m)}' $$d/*.clab.yml \
@@ -87,6 +105,24 @@ sync-m8-check: ## Fail if m8's copies drifted (skips source labs that are not th
 	  [ -d labs/$${p%%:*} ] || continue; \
 	  cmp labs/$${p%%:*}/files/$${p#*:} $(M8)/$${p#*:} || { echo "FAIL: $(M8)/$${p#*:} drifted: make sync-m8"; rc=1; }; \
 	done; exit $$rc
+
+sync-rules: ## Write teacher/session-rules.md into every labs/*/teacher.md
+	@$(RUN) -e RULES_AWK $(TAR_IMAGE) sh -c 'rc=0; for f in labs/*/teacher.md; do \
+	  if awk "$$RULES_AWK" teacher/session-rules.md "$$f" >/tmp/t; then cat /tmp/t >"$$f"; \
+	  else echo "FAIL: $$f needs \"## Learning goals\" and paired session-rules markers"; rc=1; fi; \
+	done; exit $$rc'
+
+sync-rules-check: ## Fail if a teacher.md's session rules drifted (skips files without markers)
+	@$(RUN) -e RULES_AWK $(TAR_IMAGE) sh -c 'rc=0; for f in labs/*/teacher.md; do \
+	  grep -q "^<!-- session-rules:" "$$f" || { echo "sync-rules-check: $$f has no markers yet, skipped"; continue; }; \
+	  awk "$$RULES_AWK" teacher/session-rules.md "$$f" >/tmp/t && cmp -s /tmp/t "$$f" \
+	    || { echo "FAIL: $$f session rules drifted: make sync-rules"; rc=1; }; \
+	done; exit $$rc'
+
+telemetry-flip: ## Remove 'telemetry: false' from every labs/*/lab.yaml
+	@$(RUN) $(TAR_IMAGE) sh -c 'for f in labs/*/lab.yaml; do \
+	  grep -q "^telemetry: false$$" "$$f" || continue; \
+	  sed "/^telemetry: false$$/d" "$$f" >/tmp/t && cat /tmp/t >"$$f" && echo "flipped $$f" || exit 1; done'
 
 validate: dev-mira ## core's own validation of every lab
 	MIRA_LAB_HOME="$(LAB_HOME)/validate" $(MIRA) course add ./
