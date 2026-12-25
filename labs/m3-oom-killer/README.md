@@ -69,4 +69,4 @@ Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps 
 |---|---|
 | The kernel's OOM killer, cgroup limits, `memory.events`, `oom_score_adj` | Only the cgroup runs out: the machine never does |
 | Demand paging: the services touch every page they allocate | The three services and the supervisor are small stand-ins |
-| The victim is chosen by the kernel, not by the lab | All services run on one CPU, so kills happen one at a time |
+| The victim is chosen by the kernel, not by the lab | All services run on one CPU, so kills mostly happen one at a time |
