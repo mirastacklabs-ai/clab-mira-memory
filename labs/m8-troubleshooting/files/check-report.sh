@@ -16,9 +16,9 @@ elif [ "$(getkey leak $f)" != m4-api ] || [ "$(getkey evictor $f)" != m8-backup 
 elif ! getkey leak_rate_mb_min $f | awk -v c="$conf" '
 	!/^[0-9]+(\.[0-9]+)?$/ || $1 < 0.8 * c || $1 > 1.25 * c { bad = 1 } END { exit bad || NR != 1 }'; then
 	echo "leak_rate_mb_min does not match the leak" >&2
-elif ! monitor >/dev/null; then
+elif ! v=$(verdicts 60); then
 	echo "the SLO monitor is not running" >&2
-elif ! tail -n 60 $ring | awk '{ g += $2 } END { exit !(NR == 60 && g >= 45) }'; then
+elif ! printf '%s\n' "$v" | awk '{ n = length($0); if (n < 60) exit 1; s = substr($0, n - 59); exit !(gsub(/1/, "", s) >= 45) }'; then
 	echo "fewer than 45 of the last 60 samples are good" >&2
 else
 	ok=1

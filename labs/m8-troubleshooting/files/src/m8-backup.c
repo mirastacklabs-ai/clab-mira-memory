@@ -12,7 +12,7 @@
 
 #define BLOCK (1UL << 20)
 #define VERIFY_PASSES 7 /* the repeat reads come from the cache */
-#define STEP_NS 62500000L /* 16 blocks a second */
+#define STEP_NS 125000000L /* 8 blocks a second */
 #define NS 1000000000L
 
 static unsigned char first[BLOCK], again[BLOCK];

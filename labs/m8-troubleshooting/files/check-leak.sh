@@ -34,20 +34,20 @@ advanced() {
 }
 
 ok=0
+end=$(($(date +%s) + 15))
 if ! pid=$(waitpid_of m4-api) || ! leak_conf "$pid" >/dev/null || ! runnable "$pid"; then
 	echo "m4-api is not running under the supervisor as the lab starts it" >&2
 elif held; then
 	base=$(sample)
-	i=0
-	while [ "$i" -lt 12 ]; do
+	# by wall time: a sample can itself wait seconds for a restart
+	while [ "$(date +%s)" -lt "$end" ]; do
 		sleep 0.5
 		if advanced "$base" "$(sample)"; then
 			ok=1
 			break
 		fi
-		i=$((i + 1))
 	done
-	[ "$ok" = 1 ] || echo "the api is not serving: no new report within 6 s" >&2
+	[ "$ok" = 1 ] || echo "the api is not serving: no new report in time" >&2
 	if [ "$ok" = 1 ] && ! held; then ok=0; fi
 fi
 printf 'leak_ok=%s' "$ok"
