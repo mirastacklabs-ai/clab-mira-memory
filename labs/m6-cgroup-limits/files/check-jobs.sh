@@ -17,8 +17,8 @@ busy() {
 }
 
 v=NA
-if ! worker >/dev/null || ! job=$(job_mb); then
-	echo "no m6-worker with its own job settings in the app cgroup" >&2
+if ! job=$(job_mb); then
+	echo "the job settings were changed" >&2
 elif ! w=$(window); then
 	echo "need 60 recent samples in /run/m6/mon.log (is m6-mon.sh running?)" >&2
 else
@@ -28,7 +28,12 @@ EOT
 	case "$j0$j1" in
 	*[!0-9]* | '') echo "no job counter in the samples" >&2 ;;
 	*)
-		if [ "$j1" -le "$j0" ] || busy "$job"; then
+		# a counter that did not rise needs no live proof: it fails anyway
+		if [ "$j1" -le "$j0" ]; then
+			v=$((j1 - j0))
+		elif ! worker >/dev/null; then
+			echo "no m6-worker running in the app cgroup" >&2
+		elif busy "$job"; then
 			v=$((j1 - j0))
 		else
 			echo "the counter rose but app never holds a job" >&2

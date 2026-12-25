@@ -17,9 +17,11 @@ if [ -r "$f" ] && job=$(job_mb); then
 	peak=$(get peak_mb)
 	live=$(events oom_kill)
 	seen=$(cat "$cg/memory.peak")
-	if awk -v k="$kills" -v p="$peak" -v live="$live" -v job="$job" 'BEGIN {
+	mib=$(((seen + 524288) / 1048576))
+	if awk -v k="$kills" -v p="$peak" -v live="$live" -v job="$job" -v mib="$mib" 'BEGIN {
 		if (k !~ /^[0-9]+$/ || p !~ /^[0-9]+$/) exit 1
-		exit !(k + 0 >= 2 && k + 0 <= live + 0 && p * 100 >= job * 85 && p * 100 <= job * 115)
+		exit !(k + 0 >= 2 && k + 0 <= live + 0 && k + 0 >= live - 2 &&
+			p + 0 >= job + 0 && p + 0 >= mib - 3 && p + 0 <= mib + 3)
 	}'; then
 		# a peak below one job means no job has fitted in app yet
 		if [ "$seen" -ge $((job * 1048576)) ]; then
