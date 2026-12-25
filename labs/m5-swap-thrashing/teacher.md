@@ -17,7 +17,7 @@
 ## Checks
 
 Measured on colima-mira (arm64, kernel 7.3.6, `/sys/kernel/mm/lru_gen/enabled` = `0x0001`, overlayfs, no swap).
-CI probe (8 + 8 `t2-psi` samples on amd64 and arm64, kernel 7.0, MGLRU on): see `t2-psi`. While broken, `m5-db` uses
+CI: see [CI ranges](#ci-ranges). While broken, `m5-db` uses
 about 4 % of one CPU: it is waiting, not computing.
 
 PSI counts only the wait for **workingset** refaults: pages the kernel still remembers as part of the working set. How
@@ -42,16 +42,13 @@ Memory stall time (`some`, `total=` delta) of the cgroup of the live `m5-db`, in
 |---|---|---|
 | Broken, start to 5 min after start, over several starts | more than 30 | 10.6 to 25.0 (usually 15 to 24) |
 | Broken, a later start | 5 | 15.3 to 62.5 |
-| Broken, CI amd64 | 8 | 9.1 to 41.7 |
-| Broken, CI arm64 | 8 | 9.8 to 12.6 |
-| Fixed, CI amd64 and arm64 | 8 each | 0.0 to 0.3 |
 | Fixed by the solution (cache warmed) | 5 | 0.0 |
 | Broken after moving the indexer to `batch` | 5 | 12.7 to 23.8 |
 | Fixed (`db` at 512M), 0 to 50 s after the change (refilling) | one run, every 8 s | 18.1 falling to 3.5 |
 | Fixed, 55 s or more after the change | more than 10 | 0.0 to 1.3 |
 
-The worst fixed sample once the cache has refilled (1.3) times 1.5 is under 4, and the best broken sample (9.1, CI)
-times 0.5 is over 4. While the cache refills a correct fix can still fail: wait a minute or two, or read the file once
+The worst fixed sample once the cache has refilled (1.3) times 1.5 is under 4, and the best broken sample (9.1, an
+earlier CI probe, whose fixed samples reached 0.3) times 0.5 is over 4. While the cache refills a correct fix can still fail: wait a minute or two, or read the file once
 from inside `db` as the solution does. A busy disk makes each refault slower, so a single sample taken during the refill
 can jump (12.7 was seen once).
 
@@ -68,7 +65,7 @@ Growth of `workingset_refault_file` in the `memory.stat` of the live `m5-db`'s c
 | Broken (colima-mira) | 5 | 1381 to 1765 |
 | Fixed by the solution | 5 | 0 |
 
-The threshold is under a tenth of the best broken value and far above the fixed one. CI has not measured this metric.
+The threshold is under a tenth of the best broken value and far above the fixed one. CI values are under CI ranges.
 The ready probe waits for this counter to rise.
 
 The fixed rows above and below were measured at 512M. With the largest data file (304 MiB) 512M did not hold: up to
@@ -88,6 +85,17 @@ Fixed (5 runs): 1.
 Rejected: killing the indexer and restarting it in `batch` with `batch` `memory.max` raised (stalls and refaults end,
 `work_ok=0`), and starting it outside the limited groups (even with `m5-db` restarted after it) and then moving it to
 `batch`: its memory is then not charged to `db`.
+
+### CI ranges
+
+CI (GitHub runners, kernel 7.0, 4 vCPU, MGLRU on), 8 broken / 8 fixed:
+
+| Check | Arch | Broken | Fixed |
+|---|---|---|---|
+| `t2-psi` (ms/s) | amd64 | 12.3 to 75.0 | 0.0 |
+| `t2-psi` (ms/s) | arm64 | 11.1 to 90.6 | 0.0 |
+| `t2-refaults` (/s) | amd64 | 1677 to 2035 | 0 |
+| `t2-refaults` (/s) | arm64 | 1891 to 2326 | 0 |
 
 ## Sim pitfalls
 
