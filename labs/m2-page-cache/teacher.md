@@ -38,7 +38,7 @@ cgroup limits unchanged and `/etc/m2/alert.conf` unchanged (`threshold_pct=40`).
 
 Known shortcut: an alert keyed on the probe's age or CPU time only games the check. Ask what the alert measures.
 
-Measured on arm64 (colima-mira), each run 11 to 12 s:
+Measured on arm64 (colima-mira), each run 10 to 11 s:
 
 | Alert | cache full (quiet state) | anonymous memory high (fill state) | `alert_ok` |
 |---|---|---|---|
