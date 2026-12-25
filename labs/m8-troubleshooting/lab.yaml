@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m8-troubleshooting
+course: memory
+module: M8
+title: "Incident: pressure cascade"
+summary: A server under memory pressure with three faults feeding each other. Triage it, fix each with the least damage, hold the SLO.
+topology: m8-troubleshooting.clab.yml
+telemetry: false
+ready:
+  timeout: 240s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready && test -s /run/m5/stats && test -s /run/m8/slo &&
+        p=$(pgrep -o -x m4-api) && a=$(awk '$1 == "VmRSS:" {print $2}' /proc/$p/status) && sleep 2 &&
+        test "$(awk '$1 == "VmRSS:" {print $2}' /proc/$p/status)" -gt "$a" &&
+        f=$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/svc/db/memory.stat) && sleep 2 &&
+        test "$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/svc/db/memory.stat)" -gt "$f"
+tasks:
+  - id: t1
+    title: Stop the leak spreading
+  - id: t2
+    title: Protect the database's cache
+  - id: t3
+    title: Pick the right victim
+  - id: t4
+    title: Hold the SLO and report
+checks:
+  - id: t1-leak
+    task: t1
+    desc: the leaking service is held under a limit in its own cgroup and still serves
+    node: node
+    cmd: sh /opt/lab/check-leak.sh
+    expect:
+      number: {regex: '^leak_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - |-
+        Which process grows? `ps -o pid,rss,comm` twice, a minute apart, and `cat /proc/<pid>/cgroup`.
+      - "Its cgroup has no limit of its own; give it one, as in M4."
+  - id: t2-stall
+    task: t2
+    desc: the database's cgroup no longer stalls on memory
+    node: node
+    cmd: sh /opt/lab/check-stall.sh
+    expect:
+      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 4}
+    hints:
+      - "`cat /sys/fs/cgroup/svc/*/memory.pressure`: who stalls? Then `memory.stat` file vs anon per child."
+      - "Either cap the group that streams through the cache, or protect the db's working set with `memory.low`."
+  - id: t2-backup
+    task: t2
+    desc: the backup still runs and makes progress, inside its own cgroup
+    node: node
+    cmd: sh /opt/lab/check-backup.sh
+    expect:
+      number: {regex: '^backup_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Backups are someone's job: slow or cap them, don't stop them."
+      - "`cat /run/m8/backup.stats` twice."
+  - id: t3-victim
+    task: t3
+    desc: the database is protected from the OOM killer and the leaker is not, persistently
+    node: node
+    cmd: sh /opt/lab/check-victim.sh
+    expect:
+      number: {regex: '^victim_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Read `/var/log/m3/run.log`: who is being killed by signal 9?"
+      - "Fix the two adjustments in the supervisor's conf (as in M3) and make the live values match."
+  - id: t4-slo
+    task: t4
+    desc: at least 90 % of the last 300 one-second samples are good
+    node: node
+    cmd: sh /opt/lab/check-slo.sh
+    expect:
+      number: {regex: '^good_pct=([0-9]+)', op: ">=", value: 90}
+    hints:
+      - |-
+        `tail /run/m8/slo`: each bad second names its reason: restart, stale, slow, stall, victim, uncapped, layout or
+        down.
+      - "Fix whatever the tokens still name, then give it five minutes."
+  - id: t4-report
+    task: t4
+    desc: the incident report names the three parties and the leak rate
+    node: node
+    cmd: sh /opt/lab/check-report.sh
+    expect:
+      number: {regex: '^report_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Three faults, three names; and how fast was the leak? Measure the grower before you contain it, or just after a restart."
+      - "Measure the grower's VmRSS twice and write the four keys."
+solution:
+  - task: t1
+    node: node
+    timeout: 60s
+    cmd: |-
+      a=/sys/fs/cgroup/svc/api
+      echo 192M > $a/memory.high; echo 200M > $a/memory.max
+      for i in $(seq 1 15); do sh /opt/lab/check-leak.sh 2>/dev/null | grep -qx leak_ok=1 && break; sleep 1; done
+      sh /opt/lab/check-leak.sh | grep -qx leak_ok=1 ||
+        { cat $a/memory.current $a/memory.events /run/m4/api.stats; tail -n 5 /var/log/m3/run.log; false; }
+  - task: t2
+    node: node
+    timeout: 180s
+    cmd: |-
+      b=/sys/fs/cgroup/svc/backup
+      echo 64M > $b/memory.max
+      end=$(($(date +%s) + 150)); v=
+      while [ "$(date +%s)" -lt "$end" ]; do
+        v=$(sh /opt/lab/check-stall.sh 2>/dev/null)
+        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 3)}' && break
+      done
+      awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 4)}' ||
+        { echo "$v"; grep -H . /sys/fs/cgroup/svc/*/memory.current /sys/fs/cgroup/svc/*/memory.max /sys/fs/cgroup/svc/*/memory.pressure; false; }
+  - task: t3
+    node: node
+    timeout: 60s
+    cmd: |-
+      c=/etc/m3/services.conf
+      sed -i -E 's/^([[:space:]]*m5-db[[:space:]]+)[+-]?[0-9]+/\1-1000/; s/^([[:space:]]*m4-api[[:space:]]+)[+-]?[0-9]+/\10/' $c
+      ok=
+      for i in $(seq 1 20); do
+        for p in $(pgrep -x m5-db); do echo -1000 > /proc/$p/oom_score_adj; done
+        for p in $(pgrep -x m4-api); do echo 0 > /proc/$p/oom_score_adj; done
+        ok=$(sh /opt/lab/check-victim.sh 2>/dev/null); [ "$ok" = victim_ok=1 ] && break
+        sleep 1
+      done
+      [ "$ok" = victim_ok=1 ] || { sh /opt/lab/check-victim.sh 2>&1; cat $c; false; }
+  - task: t4
+    node: node
+    timeout: 600s
+    cmd: |-
+      p=$(pgrep -o -x m4-api)
+      for i in $(seq 1 10); do [ -n "$p" ] && break; sleep 1; p=$(pgrep -o -x m4-api); done
+      rate=$(tr '\0' '\n' < /proc/$p/environ | sed -n 's/^LEAK_MB_MIN=//p')
+      printf 'leak=m4-api\nevictor=m8-backup\nvictim=m5-db\nleak_rate_mb_min=%s\n' "$rate" > /root/results/m8-report.txt
+      end=$(($(date +%s) + 560)); v=
+      while [ "$(date +%s)" -lt "$end" ]; do
+        v=$(sh /opt/lab/check-slo.sh 2>/dev/null)
+        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9]+$/ && v + 0 >= 92)}' &&
+          [ "$(sh /opt/lab/check-report.sh 2>/dev/null)" = report_ok=1 ] && break
+        sleep 5
+      done
+      [ "$(sh /opt/lab/check-report.sh 2>/dev/null)" = report_ok=1 ] &&
+        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9]+$/ && v + 0 >= 90)}' || {
+          echo "$v rate=$rate"
+          tail -n 300 /run/m8/slo | awk '{ n++; g += $2; for (i = 3; i <= NF; i++) c[$i]++ } END { printf "samples=%d good=%d", n, g; for (t in c) printf " %s=%d", t, c[t]; print "" }'
+          grep -H . /sys/fs/cgroup/svc/*/memory.events
+          false
+        }
