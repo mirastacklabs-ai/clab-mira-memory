@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m5-swap-thrashing
+course: memory
+module: M5
+title: Swap and thrashing
+summary: A database stalls although nothing crashes. Find what it waits for and give its working set room.
+topology: m5-swap-thrashing.clab.yml
+telemetry: false
+ready:
+  timeout: 180s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready && test -s /run/m5/stats &&
+        awk '$1 == "workingset_refault_file" && $2 > 5000 {ok = 1} END {exit !ok}' /sys/fs/cgroup/db/memory.stat &&
+        awk '$1 == "some" {sub(/^total=/, "", $5); exit !($5 >= 1000000)}' /sys/fs/cgroup/db/memory.pressure
+tasks:
+  - id: t1
+    title: Find the squeeze
+  - id: t2
+    title: Stop the thrashing
+checks:
+  - id: t1-diag
+    task: t1
+    desc: the saved cgroup, process name and pid are the live ones
+    node: node
+    cmd: sh /opt/lab/check-diag.sh
+    expect:
+      number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - |-
+        `cat /sys/fs/cgroup/*/memory.pressure`: which group is stalling? Then
+        `cat /sys/fs/cgroup/<it>/cgroup.procs`.
+      - |-
+        In that group, `grep -E '^(anon|file|workingset_refault_file) ' memory.stat`, and `ps -o pid,rss,comm` of its
+        processes: who holds memory that can't be evicted here?
+  - id: t2-psi
+    task: t2
+    desc: the database's cgroup hardly stalls on memory
+    node: node
+    cmd: sh /opt/lab/check-stall.sh
+    expect:
+      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 5}
+    hints:
+      - |-
+        There is no swap here: anonymous memory stays put, so the database's file pages are the only thing the kernel
+        can evict.
+      - |-
+        Give the working set room: compare the limit of the database's group with what is charged to it, again after
+        each change you make. Then watch `total=` stop growing; give the cache a minute or two to refill.
+  - id: t2-work
+    task: t2
+    desc: both processes, the whole data file and a real limit are still there
+    node: node
+    cmd: sh /opt/lab/check-work.sh
+    expect:
+      number: {regex: '^work_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Stopping, restarting, shrinking or unlimiting things is not the fix."
+      - |-
+        Keep both processes, the full data file and a real `memory.max` (not `max`) on the database's cgroup, large
+        enough for everything charged to it plus the data file.
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      p=$(pgrep -o -x m5-indexer); f=/root/results/m5-diag.txt
+      cg=$(awk -F: '$1 == 0 {print $3}' /proc/$p/cgroup)
+      printf 'cgroup=%s\nhog=%s\nhog_pid=%s\n' "$cg" "$(cat /proc/$p/comm)" "$p" > $f
+      [ -n "$p" ] && [ -n "$cg" ] || { echo "pid=$p cgroup=$cg"; false; }
+  - task: t2
+    node: node
+    timeout: 180s
+    cmd: |-
+      echo 512M > /sys/fs/cgroup/db/memory.max
+      v=NA; quiet=0
+      end=$(($(date +%s) + 150))
+      while [ "$(date +%s)" -lt "$end" ]; do
+        v=$(sh /opt/lab/check-stall.sh); v=${v#*=}
+        if awk -v v="$v" 'BEGIN {exit !(v != "NA" && v <= 1)}'; then quiet=$((quiet + 1)); else quiet=0; fi
+        [ "$quiet" -ge 2 ] && exit 0
+      done
+      echo "stall_ms_per_s=$v"
+      cat /sys/fs/cgroup/db/memory.max /sys/fs/cgroup/db/memory.current /sys/fs/cgroup/db/memory.pressure
+      grep -E '^(anon|file|workingset_refault_file) ' /sys/fs/cgroup/db/memory.stat
+      cat /run/m5/stats
+      false
