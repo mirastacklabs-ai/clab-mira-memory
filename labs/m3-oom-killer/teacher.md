@@ -35,11 +35,12 @@ machine, so no check reads it. Measured on arm64: `diag_ok=0` before in 5 of 5 r
 
 ### t2-survive
 
-Waits for `oom_kill` in `svc` to rise (up to 13 s after the database is up), then needs: the same `m3-db` PID still
-running in `svc` with at least 100 MiB resident and its `ops` counter advancing, no new database kill in `run.log`,
-and a new batch kill. `NA` means no OOM kill happened: the limit was raised, the batch job shrunk or stopped, or the
-database shrunk. Measured on arm64 colima-mira: `survive=0` broken in 17 of 17
-runs, `survive=1` fixed in 17 of 17; a run takes 4 to 11 s.
+Waits for `oom_kill` in `svc` to rise (up to 11 s once the batch job and the database are up), then needs: the same
+`m3-db` PID still running in `svc` with at least 100 MiB resident and its `ops` counter advancing, no new database
+kill in `run.log`, and the batch process that ran when the check started gone, killed by signal 9. `NA` means no batch
+job is running or no OOM kill happened: the limit was raised, the batch job shrunk or stopped, or the database shrunk.
+Measured on arm64 colima-mira: `survive=0` broken in 5 of 5 runs (7 to 12 s), `survive=1` fixed in 5 of 5
+(5 to 10 s).
 
 ### t2-persist
 
@@ -51,7 +52,8 @@ line and any running process of `m3-batch` at 0 or higher. Measured on arm64 col
 
 - A supervisor reads its service's line only at a (re)start. Editing the conf changes nothing until the service
   restarts: the database must be restarted once (`pkill -TERM -x m3-db`).
-- All services are pinned to one CPU and the batch job runs at nice 19. Without that, a newer kernel can kill several
+- All services are pinned to CPU 4 (the last CPU on a machine with 4 or fewer) and the batch job runs at nice 19.
+  Without that, a newer kernel can kill several
   processes for one shortage, before the first victim has given its memory back. Even so, `run.log` sometimes shows
   the cache or the batch job killed together with the database.
 - If the cache is given a high `oom_score_adj` instead, it is killed first; this is a different policy from the task's.
@@ -64,3 +66,4 @@ line and any running process of `m3-batch` at 0 or higher. Measured on arm64 col
 - Ask what `oom_kill` in `memory.events` counts, and why it keeps rising.
 - Ask which of the three processes is biggest, then why the biggest or smallest is not always the victim.
 - Ask what happens to a value written to `/proc/<pid>/oom_score_adj` when the process is replaced.
+- When the learner is done, have them stop the lab: each OOM kill floods the kernel log that all containers share.

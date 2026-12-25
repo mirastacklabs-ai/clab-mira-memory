@@ -30,26 +30,19 @@ checks:
     hints:
       - "`free -m` shows the whole VM. This node's memory is a cgroup: `ls /sys/fs/cgroup/app`."
       - "`memory.stat` lists bytes per kind: `anon` and `file` are the two you need; convert to MiB."
-  - id: t2-quiet
+  - id: t2-alert
     task: t2
-    desc: the alert stays OK while the service's memory is full of page cache
+    desc: the alert stays OK with memory full of page cache and pages when anonymous memory takes most of the limit
     node: node
-    cmd: sh /opt/lab/check-quiet.sh
+    cmd: sh /opt/lab/check-alert.sh
+    timeout: 30s
     expect:
-      number: {regex: '^quiet=([0-9]+)', op: "==", value: 1}
+      number: {regex: '^alert_ok=([0-9]+)', op: "==", value: 1}
     hints:
       - "Which part of `memory.current` would the kernel give back if a program asked for it?"
-      - "Subtract the reclaimable part (`memory.stat`) from `memory.current` before you compare with the limit."
-  - id: t2-fires
-    task: t2
-    desc: the alert still pages when anonymous memory takes most of the limit
-    node: node
-    cmd: sh /opt/lab/check-fires.sh
-    expect:
-      number: {regex: '^fires=([0-9]+)', op: "==", value: 1}
-    hints:
-      - "An alert that never fires is not a fix: the check fills the cgroup with memory that can't be reclaimed."
-      - "Keep the comparison with `threshold_pct`, but on the memory that can't be reclaimed."
+      - |-
+        Subtract the reclaimable part (`memory.stat`) from `memory.current`, then compare with `threshold_pct` as
+        before: the alert must still page when memory that cannot be reclaimed is high.
 solution:
   - task: t1
     node: node
