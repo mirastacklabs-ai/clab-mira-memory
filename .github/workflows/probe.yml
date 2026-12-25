@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Temporary threshold probe (plan section 5). Lives on probe/ branches only.
+name: probe
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: probe ${{ matrix.lab }} (${{ matrix.arch }})
+    if: startsWith(github.head_ref, 'probe/')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        lab: [m5-swap-thrashing, m7-hugepages]
+        include:
+          - {os: ubuntu-24.04, arch: amd64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image DOCKER=docker LAB_DOCKER=docker
+      - run: make dev-mira
+      - name: Probe
+        env:
+          ARCH: ${{ matrix.arch }}
+          LAB: ${{ matrix.lab }}
+        run: |
+          export MIRA_LAB_HOME="$RUNNER_TEMP/h"
+          .dev/mira course add ./
+          bash .github/probe/run.sh "$LAB"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-${{ matrix.lab }}-${{ matrix.arch }}
+          path: probe-out
+          if-no-files-found: warn

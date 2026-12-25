@@ -26,6 +26,8 @@ concurrency:
 
 jobs:
   lint:
+    # probe branch only: skip CI for probe/ heads (image and replay need lint).
+    if: ${{ !startsWith(github.head_ref, 'probe/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
