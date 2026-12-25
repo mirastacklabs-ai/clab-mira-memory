@@ -3,7 +3,7 @@
 Level: L3. A database that used to be fast now waits. Nothing crashes and nothing is killed.
 
 ```sh
-mira lab start memory/m5                         # up to a minute: the database warms up
+mira lab start memory/m5                         # a minute or two: the data file is written and the cache warmed
 mira lab status                                  # shows the node's container name
 docker exec -it clab-mira-memory-m5-swap-thrashing-node bash
 ```
@@ -23,12 +23,12 @@ Three places show it, all under `/sys/fs/cgroup/<group>/`:
 - `memory.stat`, `workingset_refault_file` and `workingset_refault_anon`: pages read back after being evicted. The
   kernel remembers recently evicted pages, and the **refault distance** (how much was reclaimed between the eviction
   and the return) tells it whether more memory would have kept the page.
+  `workingset_restore_file` counts the refaults of pages the kernel still remembered as part of the working set; the
+  wait for those is what shows up as memory pressure.
 - `memory.pressure` (**PSI**, pressure stall information). `some` is the time during which at least one task waited for
   memory; `full` is the time during which all non-idle tasks waited. `avg10`, `avg60` and `avg300` are decaying
   percentages: quick to read, slow to follow. `total` counts stall microseconds since the group was created: the
   difference of two readings is exact for that interval.
-  `workingset_restore_file` counts the refaults of pages the kernel still remembered as part of the working set; the
-  wait for those is what shows up as memory pressure.
 - `memory.events`, `max`: how often the group hit its limit.
 
 **Swap** is disk space where the kernel can put *anonymous* pages (heap, stacks, private memory with no file behind
@@ -56,13 +56,14 @@ hog_pid=<its pid>
 
 ## Task 2: Stop the thrashing
 
-Make the database's memory stalls all but disappear and keep its throughput. The signal is stall time: the database
+Make the database stop reading evicted pages back, so its memory stalls all but disappear, and keep its throughput.
+The signals are `workingset_refault_file` and stall time: the database
 may still report its full `ops_s` while it thrashes, because a read served from a fast disk or its host's cache takes
 only a fraction of a millisecond. The database and its neighbour must both
 keep running and doing their work, the data file stays whole, and every cgroup keeps a real memory limit (768M at most
 for the database's). Don't stop or restart the database.
 
-Judge your change by the growth of `total=`, not by `avg10`. The cache has to fill again after a fix, one random read
+Judge your change by the growth of `total=` and of `workingset_refault_file`, not by `avg10`. The cache has to fill again after a fix, one random read
 at a time, so give it a minute or two before you judge.
 
 Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps with one check.

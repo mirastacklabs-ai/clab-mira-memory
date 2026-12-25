@@ -6,6 +6,7 @@ stats=/run/m5/stats
 rate=4000
 min_bytes=$((272 * 1048576))
 max_limit=$((768 * 1048576))
+batch_limit=$((160 * 1048576))
 
 fail() {
 	echo "$1" >&2
@@ -16,6 +17,20 @@ fail() {
 db=$(pgrep -o -x m5-db)
 hog=$(pgrep -o -x m5-indexer)
 { [ -n "$db" ] && [ -n "$hog" ]; } || fail "m5-db and m5-indexer must both be running"
+# start time, in clock ticks since boot
+started() {
+	awk '{ print $22 }' "/proc/$1/stat"
+}
+latest=$(($(started 1) + 300 * $(getconf CLK_TCK)))
+{ [ "$(started "$db")" -le "$latest" ] && [ "$(started "$hog")" -le "$latest" ]; } ||
+	fail "m5-db or m5-indexer was restarted after the lab started"
+# the lab starts the indexer first
+[ "$(started "$hog")" -le "$(started "$db")" ] || fail "m5-indexer was restarted after the lab started"
+bmax=$(cat /sys/fs/cgroup/batch/memory.max 2>/dev/null)
+case "$bmax" in
+'' | max) fail "batch needs its memory.max" ;;
+esac
+[ "$bmax" -le "$batch_limit" ] || fail "batch memory.max=$bmax: it must not be raised above 160M"
 [ -f "$data" ] || fail "no $data"
 [ "$(awk '$1 == "RssAnon:" { print $2 }' "/proc/$hog/status")" -ge 184320 ] ||
 	fail "m5-indexer no longer holds its index"

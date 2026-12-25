@@ -2,6 +2,22 @@
 # shellcheck shell=sh
 # Shared by the checks: find the live database and its arena.
 
+# the arena size in MiB, 96 to 160, a multiple of 2: it follows from the start time of PID 1, which nobody can change
+arena_a() {
+	echo $((96 + 2 * ($(awk '{print $22}' /proc/1/stat) % 33)))
+}
+
+# true when pid $1 maps an arena of $2 kB (it is unmapped for a moment between queries, so try a few times)
+arena_live() {
+	n=0
+	while [ "$n" -lt 10 ]; do
+		[ -n "$(arena_blocks "$1" "$2")" ] && return 0
+		n=$((n + 1))
+		sleep 0.07
+	done
+	return 1
+}
+
 # pid of the database if it is the installed program, alive and not stopped
 db_pid() {
 	p=$(cat /run/m7/db.pid 2>/dev/null) || return 1
