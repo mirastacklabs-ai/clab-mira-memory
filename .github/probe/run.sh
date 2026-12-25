@@ -13,7 +13,7 @@ raw=$out/samples.tsv
 
 # Checks to probe per lab, as <check-id>:<key>.
 case "$lab" in
-m5-swap-thrashing) probes="t2-psi:stall_ms_per_s t2-work:work_ok" ;;
+m5-swap-thrashing) probes="t2-psi:stall_ms_per_s t2-refaults:refaults_per_s t2-work:work_ok" ;;
 m7-hugepages) probes="t2-faults:faults_per_op t2-thp:thp_ok" ;;
 *) echo "no probe list for $lab" >&2; exit 1 ;;
 esac
