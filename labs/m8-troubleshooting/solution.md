@@ -1,0 +1,47 @@
+# M8 solution
+
+Run these as root inside the node.
+
+## Task 1: Stop the leak spreading
+
+`ps -o pid,rss,comm -C m4-api,m5-db,m8-backup` twice shows `m4-api` growing. It is in `/svc/api`, which has no
+limit of its own.
+
+```sh
+echo 192M > /sys/fs/cgroup/svc/api/memory.high
+echo 200M > /sys/fs/cgroup/svc/api/memory.max
+```
+
+## Task 2: Protect the database's cache
+
+`cat /sys/fs/cgroup/svc/*/memory.pressure` shows the database stalling, and `memory.stat` shows the backup's
+cgroup full of file cache. Cap the group that streams:
+
+```sh
+echo 64M > /sys/fs/cgroup/svc/backup/memory.max
+```
+
+The other accepted fix is `echo 320M > /sys/fs/cgroup/svc/db/memory.low`. Give the database a minute or two to
+read its pages back.
+
+## Task 3: Pick the right victim
+
+In `/etc/m3/services.conf` set `-1000` for `m5-db` and `0` for `m4-api`, then make the running processes match.
+Do not restart the database: a restart costs good seconds.
+
+```sh
+echo -1000 > /proc/$(pgrep -o -x m5-db)/oom_score_adj
+echo 0 > /proc/$(pgrep -o -x m4-api)/oom_score_adj
+```
+
+## Task 4: Hold the SLO and report
+
+Wait until the last 300 lines of `/run/m8/slo` are at least 90 % good, then write `/root/results/m8-report.txt`
+with `leak=m4-api`, `evictor=m8-backup`, `victim=m5-db` and `leak_rate_mb_min=` the measured rate (MiB per
+minute, between 60 and 90).
+
+## Apply it all
+
+```sh
+mira lab solution --apply --yes
+```

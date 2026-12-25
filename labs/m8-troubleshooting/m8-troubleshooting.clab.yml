@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# M8: one node running a database, an api and a backup under memory pressure. Faults start in files/start.sh (spoilers).
+name: m8-troubleshooting
+topology:
+  defaults:
+    kind: linux
+  nodes:
+    node:
+      kind: linux
+      image: ghcr.io/mirastacklabs-ai/mira-memory-node:0.1.0
+      image-pull-policy: IfNotPresent
+      memory: 1Gb
+      binds:
+        - files:/opt/lab:ro
+      exec:
+        - sh /opt/lab/start.sh
