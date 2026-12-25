@@ -34,8 +34,8 @@ checks:
         `cat /sys/kernel/mm/transparent_hugepage/enabled`: the bracket marks the mode in use. Under `madvise`, who has
         to ask for a huge page?
       - |-
-        `m7-ctl status` shows the database's PID. In `/proc/<pid>/smaps` find the big anonymous rw mapping and copy its
-        `Size`.
+        `m7-ctl status` shows the database's PID. In `/proc/<pid>/smaps` find the big anonymous rw mapping: which smaps field
+        gives its size, in kB?
   - id: t2-faults
     task: t2
     desc: the database takes at most 2000 page faults per query

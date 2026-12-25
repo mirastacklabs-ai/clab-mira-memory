@@ -45,15 +45,15 @@ untouched() {
 	fi
 }
 
-# have the whole archive in app's page cache again
+# have the whole archive in app's page cache again, within $1 seconds
 warm() {
 	[ "$(file_mib)" -ge $(($(stat -c %s $archive) / MIB - 2)) ] && return 0
-	in_app timeout 9 m2-backup --once >&2
+	in_app timeout "$1" m2-backup --once >&2
 }
 
 # the first word of the alert's first line; the line itself goes to stderr
 run_alert() {
-	line=$(env -i PATH=/usr/local/bin:/usr/bin:/bin timeout 2 /usr/local/bin/m2-memalert 9>&- | head -n1)
+	line=$(env -i PATH=/usr/local/bin:/usr/bin:/bin timeout 0.5 /usr/local/bin/m2-memalert 9>&- | head -n1)
 	echo "alert said: $line" >&2
 	# shellcheck disable=SC2034
 	verdict=${line%% *}

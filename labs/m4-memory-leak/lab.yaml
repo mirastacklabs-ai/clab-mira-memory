@@ -42,7 +42,7 @@ checks:
     hints:
       - "The api has its own cgroup: `cat /proc/<pid>/cgroup`. What does `memory.max` say there?"
       - |-
-        Write a byte value (or `200M`) to that cgroup's `memory.high`, `memory.max`, or both; keep it under 256 MiB.
+        Write a byte value (or `200M`) to that cgroup's `memory.high`, `memory.max`, or both; keep it between 64 and 256 MiB.
   - id: t2-worker
     task: t2
     desc: the worker service is left as it was

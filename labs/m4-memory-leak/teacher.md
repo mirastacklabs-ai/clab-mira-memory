@@ -38,6 +38,7 @@ between `0.8 c` and `1.25 c`, a span of `0.45 c`. The span must also stay under 
 cover 26 of the 61 rates: 43 %. The chance that such a constant passes 4 or more of 5 random deploys is at most
 5 x 0.43^4 x 0.57 + 0.43^5 = 11 %. The constant 35 covers 16 of 61 rates (26 %). One pass therefore does not prove
 that the learner measured: ask for the two readings.
+Repeated blind retries can walk the band; ask for the readings.
 
 Known shortcut: `/proc/<pid>/environ` of the api holds `LEAK_MB_MIN`. A learner who reads it has not measured
 anything.
@@ -57,7 +58,7 @@ gone.
 ### t2-worker
 
 `worker_ok=1` when the pid in `/run/m4/worker.pid` is `m4-worker`, not stopped, in `app/worker`, not frozen,
-holding at least 179 MiB, and `app/worker/memory.max` is still a number. It passes before the solution. Untouched: 1
+holding at least 179 MiB, and `app/worker/memory.max` is a number of at most 805306368 (768 MiB). It passes before the solution. Untouched: 1
 in 5 of 5. Stopped, moved, unlimited, frozen, or stopped and unlimited: 0 in 5 of 5; restored: 1.
 
 ## Sim pitfalls

@@ -57,6 +57,8 @@ mapped=$(awk -v ino="$ino" '$1 ~ /^[0-9a-f]+-[0-9a-f]+$/ { on = ($5 == ino && $6
 anon=$(awk '$1 == "anon" { print $2 }' $cg/memory.stat)
 [ $((max - anon)) -ge "$size" ] ||
 	fail "db has room for $((max - anon)) bytes of file pages, the data file is $size"
+# the indexer's memory stays charged to db when it moves; if db lacks it, it was started elsewhere
+[ "$anon" -ge $((180 * 1048576)) ] || fail "the index is no longer charged to db"
 
 prev=0
 for i in 1 2 3; do

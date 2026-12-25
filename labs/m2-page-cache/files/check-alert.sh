@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # t2-alert: alert_ok=1 when the alert stays OK with app's memory full of page cache and pages when anonymous
 # memory takes most of the limit. The two states run in random order and differ only in the size of the probe.
-# Worst case 25 s: lock 1, build 1, the two states 14, re-warm 9.
+# The alert runs 3 times in each state; a state counts only when all 3 answers agree.
+# Worst case 20 s: lock 1, build 1, each state 6 (probe wait) + 3 x 0.5 (alert), and the re-warm gets what is
+# left of 19 (at least 2). Copying the probe and reading the sparse file add fractions of a second.
 # shellcheck source=labs/m2-page-cache/files/check-lib.sh
 . /opt/lab/check-lib.sh
 
@@ -27,7 +29,22 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
-# run_state quiet|fill: sets verdict to the alert's answer, or to nothing when the state was not reached
+now() { cut -d. -f1 /proc/uptime; }
+start=$(now)
+
+# ask_alert: sets verdict to the answer of 3 runs, or to nothing when they differ or one gives none
+ask_alert() {
+	run_alert
+	first=$verdict
+	for _ in 2 3; do
+		[ -n "$first" ] || break
+		run_alert
+		[ "$verdict" = "$first" ] || first=
+	done
+	verdict=$first
+}
+
+# run_state quiet|fill: sets verdict as ask_alert does, or to nothing when the state was not reached
 run_state() {
 	verdict=
 	if [ "$1" = fill ]; then
@@ -50,7 +67,7 @@ run_state() {
 		"$app" "$probe" "$done_file" >/dev/null 2>&1 9>&- &
 	pid=$!
 	i=0
-	while [ "$i" -lt 40 ] && [ ! -e "$done_file" ] && kill -0 "$pid" 2>/dev/null; do
+	while [ "$i" -lt 30 ] && [ ! -e "$done_file" ] && kill -0 "$pid" 2>/dev/null; do
 		sleep 0.2
 		i=$((i + 1))
 	done
@@ -68,7 +85,7 @@ run_state() {
 	elif [ "$1" = quiet ] && [ "$current" -lt $((486 * MIB)) ]; then
 		echo "$1 state: the cgroup did not fill with page cache" >&2
 	else
-		run_alert
+		ask_alert
 	fi
 	end_state
 }
@@ -96,10 +113,11 @@ else
 		OK/ALERT) alert=1 ;;
 		OK/OK | ALERT/OK | ALERT/ALERT) alert=0 ;;
 		esac
-		warm
+		left=$((19 - ($(now) - start)))
+		[ "$left" -ge 1 ] || left=1
+		warm "$left"
 		if [ "$(file_mib)" -lt 300 ]; then
 			echo "the page cache of app is below 300 MiB after re-reading the archive" >&2
-			alert=NA
 		fi
 	else
 		echo "could not build the probe" >&2

@@ -12,7 +12,7 @@ get() {
 
 ok=NA
 if lock 10 && [ -r "$f" ] && api_up; then
-	warm
+	warm 9
 	cache=$(get cache_mb)
 	anon=$(get anon_mb)
 	file=$(stat_of file)
