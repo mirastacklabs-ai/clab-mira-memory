@@ -34,8 +34,8 @@ untouched() {
 		echo "the limits of $app were changed: memory.max 512M, memory.high max, memory.swap.max 0" >&2
 		return 1
 	fi
-	if [ "$(tr -d ' \t\r' </etc/m2/alert.conf | sort | tr '\n' ' ')" != "cgroup=$app threshold_pct=75 " ]; then
-		echo "/etc/m2/alert.conf was changed: cgroup=$app and threshold_pct=75" >&2
+	if [ "$(tr -d ' \t\r' </etc/m2/alert.conf | sort | tr '\n' ' ')" != "cgroup=$app threshold_pct=40 " ]; then
+		echo "/etc/m2/alert.conf was changed: cgroup=$app and threshold_pct=40" >&2
 		return 1
 	fi
 }

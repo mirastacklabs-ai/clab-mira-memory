@@ -48,8 +48,9 @@ is accounted by its **cgroup**, a directory under `/sys/fs/cgroup`:
 | `memory.stat` | the same split by kind, in bytes: `anon` (heap, stack), `file` (page cache), `active_file`, `inactive_file`, ... |
 
 A file page is charged to the cgroup that first brought it into the cache. Kubernetes reports a **working set** of
-`memory.current - inactive_file`. That leaves active cache in the number, although the kernel can reclaim it too: its blind spot. Here the backup's
-reading has made the archive's pages active, so an alert on the working set still pages on a full cache.
+`memory.current - inactive_file`. That leaves **active** cache in the number, although the kernel can reclaim it too: its blind spot. How much of the
+cache counts as active depends on the kernel and on how the files were used; compare `active_file` and
+`inactive_file` here.
 
 `file` also counts tmpfs and shared memory, which cannot be dropped without swap. This lab's service has none.
 

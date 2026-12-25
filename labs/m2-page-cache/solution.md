@@ -32,7 +32,7 @@ sed -i 's|^used_pct=.*|file=$(awk '\''$1 == "file" {print $2}'\'' "$cg/memory.st
 /usr/local/bin/m2-memalert
 ```
 
-The line now starts `OK`, with `used_pct` near 10. It still pages when the service's own allocations reach 75 % of the
+The line now starts `OK`, with `used_pct` near 10. It still pages when the service's own allocations reach 40 % of the
 limit.
 
 ## Apply it all

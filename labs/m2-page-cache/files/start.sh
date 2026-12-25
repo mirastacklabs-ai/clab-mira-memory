@@ -28,7 +28,7 @@ pgrep -x m2-backup >/dev/null ||
 	in_app setsid -f m2-backup </dev/null >>/var/log/m2-backup.log 2>&1
 
 install -m 755 /opt/lab/m2-memalert /usr/local/bin/m2-memalert
-printf 'cgroup=%s\nthreshold_pct=75\n' "$app" >/etc/m2/alert.conf
+printf 'cgroup=%s\nthreshold_pct=40\n' "$app" >/etc/m2/alert.conf
 pgrep -f m2-alertd.sh >/dev/null ||
 	setsid -f sh /opt/lab/m2-alertd.sh </dev/null >>/var/log/m2-alertd.log 2>&1
 

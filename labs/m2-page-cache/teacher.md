@@ -21,13 +21,24 @@ learner to run and paste `memory.stat` if the tutor cannot read it.
 ### t1-diag
 
 `cache_mb` within 2 % of live `file` and `anon_mb` within 3 MiB of live `anon` of `app`, both in MiB, with `m2-api`
-running in `app`. The check re-reads the archive first if part of it has left the cache.
+running in `app`. The check re-reads the archive first if part of it has left the cache. Measured on arm64:
+`diag_ok=0` before the file is saved, `diag_ok=1` after the solution.
 
 ### t2-quiet
 
 Fills the rest of `app` with page cache (a temporary sparse file, no disk I/O), so `memory.current` is at the limit,
 then runs the alert: it must print `OK`. It also needs `m2-api` running in `app`, the cgroup limits unchanged and
-`/etc/m2/alert.conf` unchanged.
+`/etc/m2/alert.conf` unchanged (`threshold_pct=40`).
+
+`used_pct` seen by the alert, arm64 (colima-mira), 5 runs each plus 2 each with `m2-api` at 40 and at 60 MiB:
+
+| Alert | cache full (`t2-quiet`) | anonymous memory high (`t2-fires`) |
+|---|---|---|
+| broken (`current`) | 99 | 99 |
+| fixed (`current - file`) | 7 to 11 | 88 |
+
+The threshold of 40 is more than 1.5 times the worst quiet value of the fixed alert (11), less than half the broken
+value (99), and less than the firing value divided by 1.5 (58).
 
 ### t2-fires
 
@@ -40,9 +51,9 @@ touched, and expects `ALERT`. Same preconditions as `t2-quiet`. The broken alert
 - A megabyte of 1000000 bytes instead of MiB makes `t1-diag` fail.
 - After `t2-fires` the cache is read in again from disk; a `cache_mb` taken in between is stale.
 - Changing `alert.conf` or the limits of `app` fails the t2 checks; `mira lab reset` restores them.
-- `current - inactive_file` (the Kubernetes working set) fails `t2-quiet` on purpose: reading the archive again
-  made its pages active, and active cache stays in that number. This is the formula's blind spot; `file` covers both
-  lists.
+- `current - inactive_file` (the Kubernetes working set) keeps active cache in the number: its blind spot. It passes
+  `t2-quiet` where the archive's pages stay inactive (colima-mira, kernel 7.3, multi-gen LRU) and fails it where the
+  kernel has moved them to the active list. `file` covers both lists.
 
 ## If stuck
 
