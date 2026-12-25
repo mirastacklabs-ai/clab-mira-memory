@@ -34,7 +34,7 @@ if ! pgrep -x m5-db >/dev/null; then
 fi
 
 if [ ! -f /etc/m3/services.conf ]; then
-	leak=$((60 + $(od -An -N2 -tu2 /dev/urandom) % 31))
+	leak=$((45 + $(od -An -N2 -tu2 /dev/urandom) % 66))
 	cat >/etc/m3/services.conf <<-EOT
 		# name oom_score_adj cgroup [VAR=value ...]
 		m5-db 500 svc/db DATA=/var/lib/m8/data.db RATE=2000 STATS=/run/m5/stats

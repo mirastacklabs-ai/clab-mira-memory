@@ -36,6 +36,7 @@ has no reason:
 | `slow` | the database did fewer than 1600 reads in the last second |
 | `stall` | the database's cgroup stalled on memory for more than 15 ms in the last second |
 | `victim` | the OOM killer's preference is wrong, running or in the conf |
+| `uncapped` | the API has no memory limit of at most 256 MiB on its own cgroup |
 | `layout` | a service is outside its cgroup, `svc` lost its limit, or the database no longer does its whole job |
 | `down` | the API or the backup has been away or stopped for more than 15 s |
 

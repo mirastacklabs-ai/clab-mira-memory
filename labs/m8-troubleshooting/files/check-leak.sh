@@ -5,22 +5,6 @@
 . /opt/lab/common.sh
 stats=/run/m4/api.stats
 
-# smallest memory.max or memory.high (bytes) from cgroup path $1 up to /svc/api; empty if none is set
-lim() {
-	d=$1
-	best=
-	while :; do
-		case "$d" in /svc/api | /svc/api/*) ;; *) break ;; esac
-		for f in memory.max memory.high; do
-			v=$(cat "$cg$d/$f" 2>/dev/null)
-			case "$v" in '' | *[!0-9]*) continue ;; esac
-			if [ -z "$best" ] || [ "$v" -lt "$best" ]; then best=$v; fi
-		done
-		d=${d%/*}
-	done
-	echo "$best"
-}
-
 held() {
 	for p in $(pgrep -x m4-api); do
 		c=$(cgof "$p")

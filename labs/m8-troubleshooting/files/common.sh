@@ -60,7 +60,29 @@ db_whole() {
 leak_conf() {
 	v=$(envof "$1" LEAK_MB_MIN)
 	case "$v" in '' | *[!0-9]*) return 1 ;; esac
-	[ "$v" -ge 60 ] && [ "$v" -le 90 ] && echo "$v"
+	[ "$v" -ge 45 ] && [ "$v" -le 110 ] && echo "$v"
+}
+
+# smallest memory.max or memory.high (bytes) from cgroup path $1 up to /svc/api; empty if none is set
+lim() {
+	d=$1
+	best=
+	while :; do
+		case "$d" in /svc/api | /svc/api/*) ;; *) break ;; esac
+		for f in memory.max memory.high; do
+			v=$(cat "$cg$d/$f" 2>/dev/null)
+			case "$v" in '' | *[!0-9]*) continue ;; esac
+			if [ -z "$best" ] || [ "$v" -lt "$best" ]; then best=$v; fi
+		done
+		d=${d%/*}
+	done
+	echo "$best"
+}
+
+# the cgroup path $1 is held under 256 MiB
+api_capped() {
+	l=$(lim "$1")
+	[ -n "$l" ] && [ "$l" -le 268435456 ]
 }
 
 # value of key $1 in the file $2 of key=value lines; keys and values are case-insensitive

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # shellcheck disable=SC1091,SC2154,SC2086
 # SLO monitor: one line a second in /run/m8/slo: <unix ts> <good 0|1> <reason tokens>.
-# Tokens: restart stale slow stall victim layout down.
+# Tokens: restart stale slow stall victim uncapped layout down.
 . /opt/lab/common.sh
 
 K=15          # ms of database memory stall allowed per second
@@ -65,6 +65,8 @@ while :; do
 	c=$(conf_adj m4-api)
 	[ -n "$c" ] && [ "$c" -ge 0 ] 2>/dev/null || ok=0
 	[ "$ok" = 1 ] || r="$r victim"
+
+	[ -z "$api" ] || api_capped "$(cgof "$api")" || r="$r uncapped"
 
 	ok=1
 	svc_capped || ok=0

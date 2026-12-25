@@ -14,7 +14,7 @@ elif ! pid=$(waitpid_of m4-api) || ! conf=$(leak_conf "$pid"); then
 elif [ "$(getkey leak $f)" != m4-api ] || [ "$(getkey evictor $f)" != m8-backup ] || [ "$(getkey victim $f)" != m5-db ]; then
 	echo "the three names do not all match what happened" >&2
 elif ! getkey leak_rate_mb_min $f | awk -v c="$conf" '
-	!/^[0-9]+(\.[0-9]+)?$/ || $1 < 0.67 * c || $1 > 1.5 * c { bad = 1 } END { exit bad || NR != 1 }'; then
+	!/^[0-9]+(\.[0-9]+)?$/ || $1 < 0.8 * c || $1 > 1.25 * c { bad = 1 } END { exit bad || NR != 1 }'; then
 	echo "leak_rate_mb_min does not match the leak" >&2
 elif ! monitor >/dev/null; then
 	echo "the SLO monitor is not running" >&2

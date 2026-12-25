@@ -38,7 +38,7 @@ echo 0 > /proc/$(pgrep -o -x m4-api)/oom_score_adj
 
 Wait until the last 300 lines of `/run/m8/slo` are at least 90 % good, then write `/root/results/m8-report.txt`
 with `leak=m4-api`, `evictor=m8-backup`, `victim=m5-db` and `leak_rate_mb_min=` the measured rate (MiB per
-minute, between 60 and 90).
+minute; the lab picks a rate from 45 to 110).
 
 ## Apply it all
 
