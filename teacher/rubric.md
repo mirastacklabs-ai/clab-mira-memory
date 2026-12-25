@@ -11,7 +11,12 @@ criterion.
 
 ## m1: `m1-virtual-memory`
 
-Checks: `t1-maps`, `t2-rss`. Results: `m1-maps.txt`, `m1-rss.txt`. There is no fault: "Fix" is the measurement.
+Results: `m1-maps.txt`, `m1-rss.txt`. There is no fault: "Fix" is the measurement.
+
+| Check | Proves |
+|---|---|
+| `t1-maps` | the learner read the live `maps` and picked the heap, table and big regions |
+| `t2-rss` | the sizes of the big and shared regions come from the live `smaps` |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -22,7 +27,12 @@ Checks: `t1-maps`, `t2-rss`. Results: `m1-maps.txt`, `m1-rss.txt`. There is no f
 
 ## m2: `m2-page-cache`
 
-Checks: `t1-diag`, `t2-quiet`, `t2-fires`. Results: `m2-diag.txt`.
+Results: `m2-diag.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-diag` | the learner read `file` and `anon` of `app`, not `free` |
+| `t2-alert` | the alert stays quiet on page cache and still fires on anonymous memory |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -33,7 +43,13 @@ Checks: `t1-diag`, `t2-quiet`, `t2-fires`. Results: `m2-diag.txt`.
 
 ## m3: `m3-oom-killer`
 
-Checks: `t1-diag`, `t2-survive`, `t2-persist`. Results: `m3-oom.txt`.
+Results: `m3-oom.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-diag` | the victim and the protected service were identified from what happened |
+| `t2-survive` | under a real OOM kill the batch job dies and the database keeps working |
+| `t2-persist` | the protection is live and survives a restart |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -44,7 +60,13 @@ Checks: `t1-diag`, `t2-survive`, `t2-persist`. Results: `m3-oom.txt`.
 
 ## m4: `m4-memory-leak`
 
-Checks: `t1-leak`, `t2-limit`, `t2-worker`. Results: `m4-leak.txt`.
+Results: `m4-leak.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-leak` | the growing process was found and its rate measured |
+| `t2-limit` | the leak is contained in its own cgroup and the service still answers |
+| `t2-worker` | the healthy neighbour was not harmed |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -55,7 +77,14 @@ Checks: `t1-leak`, `t2-limit`, `t2-worker`. Results: `m4-leak.txt`.
 
 ## m5: `m5-swap-thrashing`
 
-Checks: `t1-diag`, `t2-psi`, `t2-work`. Results: `m5-diag.txt`.
+Results: `m5-diag.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-diag` | the stalling cgroup and the process pinning its memory were found |
+| `t2-psi` | the database hardly loses time to memory stalls (at most 4 ms/s) |
+| `t2-refaults` | evicted file pages are no longer read back (at most 100 a second) |
+| `t2-work` | nothing was stopped, shrunk or unlimited to get there |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -66,7 +95,14 @@ Checks: `t1-diag`, `t2-psi`, `t2-work`. Results: `m5-diag.txt`.
 
 ## m6: `m6-cgroup-limits`
 
-Checks: `t1-diag`, `t2-nokill`, `t2-jobs`, `t2-limits`. Results: `m6-diag.txt`.
+Results: `m6-diag.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-diag` | the kill count and one job's peak were measured |
+| `t2-nokill` | no OOM kill for a full minute |
+| `t2-jobs` | the service does work again (at least 6 jobs in 60 s) |
+| `t2-limits` | `memory.max` and `memory.high` fit the job with headroom |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|
@@ -77,7 +113,13 @@ Checks: `t1-diag`, `t2-nokill`, `t2-jobs`, `t2-limits`. Results: `m6-diag.txt`.
 
 ## m7: `m7-hugepages`
 
-Checks: `t1-diag`, `t2-faults`, `t2-thp`. Results: `m7-diag.txt`.
+Results: `m7-diag.txt`.
+
+| Check | Proves |
+|---|---|
+| `t1-diag` | the THP mode and arena size were read from the live system |
+| `t2-faults` | the database takes at most 2000 faults per query |
+| `t2-thp` | the faults fell because the program asked for huge pages, at the same arena size |
 
 | Criterion | 1 | 2 | 3 |
 |---|---|---|---|

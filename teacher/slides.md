@@ -293,7 +293,7 @@ they give the answer away. In M8 show only slide 1 before the lab.
 - A database reads a file at random through `mmap`
 - A stale indexer holds anonymous memory in the same cgroup
 - The file no longer fits in what is left
-- Throughput falls and stall time rises
+- Refaults and stall time rise; throughput may still look normal
 
 > The indexer sleeps: it uses no CPU and still causes the damage.
 

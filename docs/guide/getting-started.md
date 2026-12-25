@@ -59,7 +59,8 @@ The first start is slower: it pulls images.
 
 ### Open a shell on the node
 
-Every lab has one node, called `node`. Its container is `clab-mira-memory-<lab-id>-node`:
+Every lab has one node, called `node`. Its container is `clab-mira-memory-<lab-id>-node`; `mira lab status` names it.
+On macOS add `--context` with the docker context that `mira lab status` names:
 
 ```sh
 # macOS (with the mira-lab VM)
@@ -80,7 +81,20 @@ The lab ids are `m1-virtual-memory`, `m2-page-cache`, `m3-oom-killer`, `m4-memor
 | `mira lab hint` | reveals the next hint for the first failing check; `--check <id>` picks one |
 | `mira lab solution` | prints the worked solution; every hint then counts as revealed |
 | `mira lab solution --apply` | runs the solution in the lab after asking; every task is marked assisted |
-| `mira lab panel` | opens a local page (`http://127.0.0.1:13100`) with tasks, checks and hints |
+| `mira lab status` | names the lab's containers and docker context |
+| `mira lab panel` | opens a local page (`http://127.0.0.1:13100`) with tasks, checks, hints and a dashboard |
+
+### Dashboards
+
+`mira lab start` also starts Grafana (port 13000) and VictoriaMetrics beside the lab. They need about 365 MiB of the
+VM's memory. `mira lab start --no-telemetry memory/m1` skips them; checks work the same either way.
+
+| Dashboard | File | Shows |
+|---|---|---|
+| Memory overview (whole VM) | `dashboards/memory-overview.json` | available memory, page cache, stalls, swap |
+| Memory by cgroup (per container) | `dashboards/node-cgroup-memory.json` | each container's memory, stalls and CPU |
+
+`mira lab panel` frames the memory overview.
 
 ### Stop
 

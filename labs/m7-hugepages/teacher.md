@@ -22,8 +22,7 @@ The arena (`A`) is 96 to 160 MiB, a multiple of 2: `A = 96 + 2 * (s % 33)`, wher
 cannot change what is expected. Measurements: colima-mira, arm64, kernel 7.3.6, 8 CPUs, THP
 `madvise`, defrag `madvise`, 2 MiB PMD. mTHP (`hugepages-*kB/enabled`): 16, 32, 64, 128, 256, 512 and 1024 kB are
 `never`, 2048 kB is `inherit`. The CI runners (amd64 and arm64) show the same: 2048 kB `inherit`, the others `never`. An environment with mTHP enabled for a smaller size would lower the broken values (up to
-16 times with 64 kB): measure there before trusting the threshold. CI (amd64 and arm64): broken 29184 to 29696 and fixed 57 to 58 faults per
-query (measured with the earlier pace of 5 queries a second).
+16 times with 64 kB): measure there before trusting the threshold. CI values are under CI ranges.
 
 ### t1-diag
 
@@ -53,6 +52,15 @@ An arena mapping of the original size must have `hg` in `VmFlags` and at least 2
 
 Rejected: a 2 MiB arena (config edited, database restarted) gives `faults_per_op=NA` and `thp_ok=0`, also after the
 config is restored while the small database keeps running. Host mode `always` without `madvise` gives no `hg`, so it does not pass.
+
+### CI ranges
+
+CI (GitHub runners, kernel 7.0, 4 vCPU, MGLRU on), 8 broken / 8 fixed:
+
+| Check | Arch | Broken | Fixed |
+|---|---|---|---|
+| `t2-faults` (per query) | amd64 | 29696 | 58 |
+| `t2-faults` (per query) | arm64 | 26624 | 52 |
 
 ## Sim pitfalls
 
