@@ -45,7 +45,7 @@ Count a command's faults with `perf stat -e page-faults <cmd>`. For a running pr
 
 ## The database
 
-`m7-db` runs at most 5 queries a second. One query maps a fresh arena, writes one byte in every 4 KiB of it, reads
+`m7-db` runs at most 2 queries a second. One query maps a fresh arena, writes one byte in every 4 KiB of it, reads
 random places, and unmaps it. It reads `/etc/m7/db.conf` when it starts and writes its query count to `/run/m7/stats`.
 Control it with `m7-ctl start|stop|restart|status`. Its source is in `/root/m7-hugepages-src`.
 

@@ -36,7 +36,9 @@ next_ops() {
 }
 
 pid=$(db_pid) || na "m7-db is not running"
-[ "$(conf_mb)" = "$(cat /run/m7/arena_mb 2>/dev/null)" ] || na "arena_mb is not the original value"
+a=$(arena_a)
+[ "$(conf_mb)" = "$a" ] || na "arena_mb is not the original value"
+arena_live "$pid" $((a * 1024)) || na "m7-db has no arena of the original size"
 db_limited "$pid" || na "m7-db is not in the db cgroup with its memory limit"
 o1=$(next_ops) || na "the ops counter is not advancing"
 f1=$(minflt "$pid")
@@ -52,8 +54,8 @@ if [ -z "$f1" ] || [ -z "$f2" ]; then na "cannot read the fault counter"; fi
 ops=$((o2 - o1))
 faults=$((f2 - f1))
 [ "$ops" -ge 3 ] || na "fewer than 3 queries in the window"
-# the database never runs more than 5 queries a second
-[ "$((ops * 100))" -le "$(((t2 - t1) * 5 + 200))" ] || na "the ops counter runs faster than the database can"
+# the database never runs more than 2 queries a second
+[ "$((ops * 100))" -le "$(((t2 - t1) * 2 + 200))" ] || na "the ops counter runs faster than the database can"
 [ "$faults" -ge "$ops" ] || na "queries counted without page faults"
 echo "pid=$pid ops=$ops faults=$faults" >&2
 printf 'faults_per_op=%s' "$((faults / ops))"

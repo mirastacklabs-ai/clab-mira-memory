@@ -11,7 +11,10 @@ get() {
 ok=0
 pid=$(pgrep -o -x m5-indexer)
 if [ -r "$f" ] && [ -n "$pid" ] && [ "$(awk '$1 == "RssAnon:" { print $2 }' "/proc/$pid/status")" -ge 184320 ]; then
-	case "$(get cgroup)" in
+	saved=$(get cgroup)
+	# While the indexer is still in /db the saved path must be exactly that; after a move, one that ends in /db.
+	if [ "$(awk -F: '$1 == 0 { print $3 }' "/proc/$pid/cgroup")" = /db ] && [ "$saved" != /db ]; then saved=; fi
+	case "$saved" in
 	*/db)
 		if [ "$(get hog)" = m5-indexer ] && [ "$(get hog_pid)" = "$pid" ]; then ok=1; fi
 		;;

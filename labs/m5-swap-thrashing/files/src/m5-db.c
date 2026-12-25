@@ -2,6 +2,7 @@
 // A read-only "database": random 4 KiB page reads from a mapped file at a fixed rate. Each lookup finds the
 // record through the mapping, then reads FIELDS single bytes of it through separate file handles.
 // Environment: DATA (file), RATE (reads per second), STATS (stats file).
+// RATE below 100 is clamped to 100; other values are rounded down to a multiple of 100.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
