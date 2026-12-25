@@ -74,7 +74,9 @@ checks:
     expect:
       number: {regex: '^good_pct=([0-9]+)', op: ">=", value: 90}
     hints:
-      - "`tail /run/m8/slo`: each bad second names its reason."
+      - |-
+        `tail /run/m8/slo`: each bad second names its reason: restart, stale, slow, stall, victim, uncapped, layout or
+        down.
       - "Fix whatever the tokens still name, then give it five minutes."
   - id: t4-report
     task: t4
