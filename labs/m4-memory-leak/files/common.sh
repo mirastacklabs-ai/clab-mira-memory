@@ -33,5 +33,5 @@ apipid() {
 # configured LEAK_MB_MIN of pid $1, empty outside the range the lab starts with
 conf() {
 	tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null |
-		awk -F= '$1 == "LEAK_MB_MIN" && $2 ~ /^[0-9]+$/ && $2 >= 24 && $2 <= 48 {print $2}'
+		awk -F= '$1 == "LEAK_MB_MIN" && $2 ~ /^[0-9]+$/ && $2 >= 12 && $2 <= 72 {print $2}'
 }

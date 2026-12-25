@@ -19,38 +19,53 @@ Measured on arm64 (colima-mira). CI arches are measured by the controller's prob
 ### t1-leak
 
 `leak_ok=1` when `pid` is the live `m4-api` (or the one just before it, if the kernel killed it at a limit) and
-`rate_mb_min` is within 0.67 to 1.5 times the growth the check measures over 6 s from `smaps_rollup`. When the api
-uses 90 % or more of its `memory.high` or `memory.max`, the configured rate (`LEAK_MB_MIN`) is accepted too.
-The band is fixed by the brief. Broken (no or wrong file): 0 in 5 of 5, also for twice and half the true rate and for
-the worker's pid. Right answer: 1 in 6 of 6; live rate 38.37 to 40.04 MiB/min for a configured 38 (+1 to +5 %),
-`VmRSS` over 10 s gave 38 in 6 of 6. With `memory.high` 40M on an api of 97M (live rate 0.12) the configured value
-gave 1 in 5 of 5 and twice the value 0 in 3 of 3.
+`rate_mb_min` is within 0.8 to 1.25 times the growth the check measures over 6 s from `smaps_rollup`. When the api
+uses 90 % or more of its `memory.high` or `memory.max`, the configured rate (`LEAK_MB_MIN`) is accepted too. The
+rate is drawn at start from the whole numbers 12 to 72. The api switches transparent huge pages off for itself, so
+its RSS grows smoothly (`AnonHugePages` 0 kB).
+
+Measured live rate, 6 readings at each configured rate:
+
+| Configured | Live (MiB/min) | Right answer | 3/4 of it | 1.3 times it | Constant 35 |
+|---|---|---|---|---|---|
+| 12 | 11.95 to 12.54 | 1 in 6 of 6 | 0 | 1 (15 is 1.25 times 12) | 0 |
+| 24 | 23.94 to 24.02 | 1 in 6 of 6 | 0 | 0 | 0 |
+| 48 | 48.67 to 48.75 | 1 in 6 of 6 | 0 | 0 | 0 |
+| 72 | 71.95 to 72.19 | 1 in 6 of 6 | 0 | 0 | 0 |
+
+A guessed constant: a value `c` passes a deploy with rate `r` only if `0.8 r <= c <= 1.25 r`, that is if `r` lies
+between `0.8 c` and `1.25 c`, a span of `0.45 c`. The span must also stay under 72, so the best constants (about 57)
+cover 26 of the 61 rates: 43 %. The chance that such a constant passes 4 or more of 5 random deploys is at most
+5 x 0.43^4 x 0.57 + 0.43^5 = 11 %. The constant 35 covers 16 of 61 rates (26 %). One pass therefore does not prove
+that the learner measured: ask for the two readings.
 
 Known shortcut: `/proc/<pid>/environ` of the api holds `LEAK_MB_MIN`. A learner who reads it has not measured
-anything; ask for the two readings.
+anything.
 
 ### t2-limit
 
-`limit_ok=1` when every `m4-api` is at or below `app/api` with `memory.max` or `memory.high` between 32 and 256 MiB,
-the supervised one has the environment the lab started it with, and a new report reaches `/run/m4/api.stats` within
-6 s. A limit under 32 MiB only produces a kill loop, so it does not count. Broken (no limit): 0 in 5 of 5. Fixed with `memory.max` 200M and
-`memory.high` 192M: 1 in 8 of 8; over 7 minutes, including one contained kill, the counter rose by 8 to 12 in every
-2 s sample. `memory.high` 40M alone on a 66M api: 1 in 6 of 6, though 31 of 89 2 s samples showed no new report
-(longest gap under 6 s). 300M: 0; 256M: 1; a limit on another
-cgroup, a stopped or frozen api (with or without a fake writer), the api moved away, or `m4-run` stopped: 0.
+`limit_ok=1` when every `m4-api` is in the cgroup `app/api` itself (not a child of it, which would stop `m4-run`
+from starting the next one) with `memory.max` or `memory.high` between 64 and 256 MiB, the supervised one has an
+environment the lab could have started it with, and a new report reaches `/run/m4/api.stats` within 6 s. A limit
+under 64 MiB mostly produces a kill loop, so it does not count.
 
-The api answers from a thread of its own, so it keeps reporting while the allocating thread sleeps in a
-`memory.high` penalty.
+Broken (no limit): 0 in 5 of 5. Fixed with `memory.max` 200M and `memory.high` 192M at 72 MiB/min: 1 in 8 of 8.
+`memory.high` 64M alone: 1 in 6 of 6. `memory.max` 63M, 32M, 300M: 0; 64M, 256M: 1. The api moved into a child
+cgroup, with the limit on the child or on `app/api`: 0. The check returns within 9 s, also with the api stopped or
+gone.
 
 ### t2-worker
 
-`worker_ok=1` when the pid in `/run/m4/worker.pid` is `m4-worker`, not stopped, in `app/worker`, not frozen and
-holding at least 179 MiB. It passes before the solution. Stopped or moved worker: 0; restored: 1.
+`worker_ok=1` when the pid in `/run/m4/worker.pid` is `m4-worker`, not stopped, in `app/worker`, not frozen,
+holding at least 179 MiB, and `app/worker/memory.max` is still a number. It passes before the solution. Untouched: 1
+in 5 of 5. Stopped, moved, unlimited, frozen, or stopped and unlimited: 0 in 5 of 5; restored: 1.
 
 ## Sim pitfalls
 
 - `free` and `/proc/meminfo` show the whole VM, not the node.
-- The worker is the biggest process for about the first five minutes. That is the point.
+- The worker is the biggest process for the first 3 to 18 minutes, depending on the rate. That is the point.
+- To start the services again, restart the lab (`mira lab reset`, or stop and start). Do not run `m4-run` by hand: it
+  would start the api without the lab's rate, and the checks would fail.
 - An unlimited api grows until `app` (768 MiB) is full; the kernel then kills inside `app` and `m4-run` restarts
   the api. A saved pid is then stale.
 - `memory.events` is hierarchical: `app/memory.events` includes what happened in `app/api`. Use

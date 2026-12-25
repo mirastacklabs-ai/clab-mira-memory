@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -75,6 +76,8 @@ int main(void)
 		stats = "/run/m4/api.stats";
 	if (mb_min <= 0)
 		mb_min = 30;
+	/* no huge pages: RSS must grow smoothly, not in 2 MiB steps */
+	prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);
 	step = (size_t)(mb_min * 1048576 / 240);
 	if (pthread_create(&server, NULL, serve, NULL) != 0) {
 		perror("pthread_create");

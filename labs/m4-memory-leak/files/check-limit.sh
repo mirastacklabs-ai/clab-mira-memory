@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# t2-limit: every api process is held under a limit and the service still serves.
+# t2-limit: every api process is in app/api, held under a limit, and the service still serves.
 # shellcheck source=/dev/null
 . /opt/lab/common.sh
 stats=/run/m4/api.stats
@@ -9,9 +9,14 @@ held() {
 	for p in $(pgrep -x m4-api); do
 		c=$(cgof "$p")
 		[ -n "$c" ] || continue
+		# m4-run restarts into app/api: a child cgroup would block the next start
+		if [ "$c" != /app/api ]; then
+			echo "pid $p is in $c, not in /app/api" >&2
+			return 1
+		fi
 		l=$(lim "$c")
-		if [ -z "$l" ] || [ "$l" -gt 268435456 ] || [ "$l" -lt 33554432 ]; then
-			echo "pid $p in $c needs a limit between 32 and 256 MiB" >&2
+		if [ -z "$l" ] || [ "$l" -gt 268435456 ] || [ "$l" -lt 67108864 ]; then
+			echo "pid $p in $c needs a limit between 64 and 256 MiB" >&2
 			return 1
 		fi
 	done
@@ -51,7 +56,10 @@ elif held; then
 	i=0
 	while [ "$i" -lt 12 ]; do
 		sleep 0.5
-		if advanced "$base" "$(sample)"; then ok=1; break; fi
+		now=$(sample)
+		# no api after sample()'s 3 s wait: give up, to stay under 20 s
+		case "$now" in "0 "*) break ;; esac
+		if advanced "$base" "$now"; then ok=1; break; fi
 		i=$((i + 1))
 	done
 	[ "$ok" = 1 ] || echo "the api is not serving: no new report within 6 s" >&2

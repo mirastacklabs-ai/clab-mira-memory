@@ -14,7 +14,7 @@ On macOS add `--context` with the docker context `mira lab status` names (for ex
 ps -o pid,rss,comm -C m4-api,m4-worker; sleep 60; ps -o pid,rss,comm -C m4-api,m4-worker
 ```
 
-The worker is the bigger one at first and does not move. `m4-api` grows by 24 to 48 MiB per minute, different on
+The worker is the bigger one at first and does not move. `m4-api` grows by 12 to 72 MiB per minute, different on
 every start.
 
 ```sh
