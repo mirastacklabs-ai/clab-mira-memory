@@ -17,7 +17,7 @@ Lab briefs: `docs/plans/labs/mN.md`. Instructor kit: `teacher/`. Template course
 
 ## Course rules
 
-- Core floor: `core: ">=0.2.0"`. `course.yaml` uses only v0.2.0 fields plus `version`. Labs set `telemetry: false` and
+- Core floor: `core: ">=0.3.0"` (the AI tutor: `teacher:` and `show_allowlist`); no `vm:` or `telemetry:` block. Labs set `telemetry: false` and
   `topology.defaults.kind: linux`, and run scripts as `sh /opt/lab/x.sh` (installed files lose exec bits).
 - Node image: `ghcr.io/mirastacklabs-ai/mira-memory-node:<version>` (debian:trixie-slim, tini). Fault apps compile
   at lab start.
@@ -34,7 +34,7 @@ Lab briefs: `docs/plans/labs/mN.md`. Instructor kit: `teacher/`. Template course
 
 ## Commands (containers only; install nothing on the host)
 
-- `make lint` runs all checks; `make dev-mira` downloads core v0.2.0 into `.dev/mira` (checksum verified).
+- `make lint` runs all checks; `make dev-mira` downloads core v0.3.0 into `.dev/mira` (checksum verified).
 - After every lab edit: `.dev/mira course add ./`, or verify tests the old installed copy.
 - `MIRA_LAB_HOME` must be under `$HOME` (Colima mounts only `$HOME`); use `.dev/home`, never `~/.mira` or `~/.mira-lab`.
 - Verify: `.dev/mira lab verify <lab-id> --course memory --context colima-mira --verbose`; `--all` for the gate.
