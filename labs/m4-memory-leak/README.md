@@ -57,16 +57,20 @@ rate_mb_min=<growth in MiB per minute>
 ```
 
 Measure before you contain it, or just after a restart: a throttled process grows more slowly.
-The rate may be up to a third below or half above the measured one. If the process is restarted, its pid changes:
+The rate may be up to 20 % below or 25 % above the measured one. If the process is restarted, its pid changes:
 save the file again.
 
 ## Task 2: Contain it
 
-Limit the leaking service so that it can never take the node down: 256 MiB or less on its own cgroup. Do not stop
+Limit the leaking service so that it can never take the node down: between 64 and 256 MiB on its own cgroup
+(`app/api`; keep the process there). Do not stop
 the service (a restart by `m4-run` after a kill inside the limit is fine) and do not touch the worker. The check
 wants the service still answering: its counter in `/run/m4/api.stats` must advance.
 
 Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps with one check.
+
+Run `mira lab stop` when you are done: every OOM kill writes a report to the kernel log, which the whole machine
+shares.
 
 ## What's real vs modelled
 
