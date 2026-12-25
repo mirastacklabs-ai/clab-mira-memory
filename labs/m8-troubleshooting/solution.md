@@ -1,6 +1,10 @@
 # M8 solution
 
-Run these as root inside the node.
+Run these as root inside the node (macOS: add `--context <the context mira lab status names>`):
+
+```sh
+docker exec -it clab-mira-memory-m8-troubleshooting-node bash
+```
 
 ## Task 1: Stop the leak spreading
 
@@ -21,8 +25,19 @@ cgroup full of file cache. Cap the group that streams:
 echo 64M > /sys/fs/cgroup/svc/backup/memory.max
 ```
 
-The other accepted fix is `echo 320M > /sys/fs/cgroup/svc/db/memory.low`. Give the database a minute or two to
-read its pages back.
+The other accepted fix is `echo 320M > /sys/fs/cgroup/svc/db/memory.low`. The database reads its pages back by
+itself in a few minutes. To do it sooner, read its file from inside its own cgroup (so the pages are charged to
+it), at 16 MiB a second:
+
+```sh
+sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
+  i=0
+  while [ "$i" -lt 288 ]; do
+    dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=16 status=none
+    i=$((i + 16))
+    sleep 1
+  done'
+```
 
 ## Task 3: Pick the right victim
 

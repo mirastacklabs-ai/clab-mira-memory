@@ -29,9 +29,9 @@ In the broken state each shortage of `svc` kills two processes, not one: `m5-db`
 file cache. Seen in 2 of 2 shortages, with every service pinned to CPU 7. Once the API has its own limit, each of its
 kills takes one process (7 of 7). This is a good question for the learner: why did the first kill not help?
 
-The leak rate can also be
-read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_MIN`): a known shortcut; ask how they would measure it on a
-real service.
+The leak rate can also be read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_MIN`): the documented shortcut; ask how
+they would measure it on a real service. A constant answer is not ruled out either: the rate is drawn from 45 to 110
+and the report accepts 0.8 to 1.25 times it, so one well chosen number passes about 50 % of draws.
 
 The tutor can `show` `cat /sys/fs/cgroup/svc/*/memory.current`, `memory.events` and `memory.pressure`, and `ps`. Ask
 the learner to run and paste `memory.stat`, `/run/m8/slo`, the supervisor log and the conf.
@@ -105,8 +105,8 @@ killed.
 ## Sim pitfalls
 
 - Fixing only the leak does not stop the database reading its pages back: the backup is the one taking them.
-- Capping the API makes it hit its own limit every few minutes. That is containment working: it is killed inside
-  `svc/api` and restarted, and the database is not affected.
+- In the fixed state the API is still OOM killed every few minutes: the leak is contained, not repaired. `oom_kill`
+  rises in `svc/api/memory.events`, the supervisor logs signal 9 and restarts it, and the database is not affected.
 - Right after each such restart the pressure is gone for a while. Judge by minutes, not by one sample.
 - Restarting the database costs good seconds, and its pages have to be read back.
 - Charges stay with the cgroup that first read a page.

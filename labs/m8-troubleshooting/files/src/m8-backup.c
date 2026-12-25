@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #define BLOCK (1UL << 20)
-#define VERIFY_PASSES 7 /* the repeat reads come from the cache */
+#define VERIFY_PASSES 15 /* the repeat reads come from the cache */
 #define STEP_NS 125000000L /* 8 blocks a second */
 #define NS 1000000000L
 
