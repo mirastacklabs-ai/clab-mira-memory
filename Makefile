@@ -27,10 +27,10 @@ TAR_IMAGE        ?= debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a
 UID_GID := $(shell id -u):$(shell id -g)
 RUN      = $(DOCKER) run --rm --user $(UID_GID) -v "$(CURDIR)":/w -w /w
 
-# m8 carries copies of these (lab:file under files/). The controller adds the m3, m4 and m5 files here when
-# the m8 brief (docs/plans/labs/m8.md) lands.
+# m8 carries copies of these (lab:file under files/), per docs/plans/labs/m8.md.
 M8 := labs/m8-troubleshooting/files
-SYNC_M8 := m1-virtual-memory:src/Makefile
+SYNC_M8 := m1-virtual-memory:src/Makefile m3-oom-killer:m3-run m4-memory-leak:src/m4-api.c \
+  m5-swap-thrashing:src/m5-db.c m5-swap-thrashing:check-psi.sh
 
 # Writes to host-wide memory knobs: a redirect, tee, sysctl or a C open/fopen for writing; any drop_caches.
 HOST_WRITE := (>|tee +(-a +)?)[ "']*/(proc/sys/vm|sys/kernel/mm)/|sysctl +(-[a-z]*w|[^|;]*vm\.[a-z_]+=)|(/proc/sys/vm|/sys/kernel/mm)/[^"]*", *("[wa]|O_WR|O_RDWR)|drop_caches
