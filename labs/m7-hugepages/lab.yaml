@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m7-hugepages
+course: memory
+module: M7
+title: Huge pages and the TLB
+summary: A small in-memory database takes a page fault for every 4 KiB it touches. Make it ask for huge pages.
+topology: m7-hugepages.clab.yml
+telemetry: false
+ready:
+  timeout: 120s
+  probes:
+    - node: node
+      cmd: |-
+        test -f /run/mira/ready && test -s /run/m7/stats || exit 1
+        grep -qE '\[(madvise|always)\]' /sys/kernel/mm/transparent_hugepage/enabled || {
+          echo 'this lab needs Transparent Huge Pages in madvise or always mode on the host' >&2; exit 1; }
+tasks:
+  - id: t1
+    title: Measure the faults
+  - id: t2
+    title: Use huge pages
+checks:
+  - id: t1-diag
+    task: t1
+    desc: the saved THP mode and arena size match the live host and database
+    node: node
+    cmd: sh /opt/lab/check-diag.sh
+    expect:
+      number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - |-
+        `cat /sys/kernel/mm/transparent_hugepage/enabled`: the bracket marks the mode in use. Under `madvise`, who has
+        to ask for a huge page?
+      - |-
+        `m7-ctl status` shows the database's PID. In `/proc/<pid>/smaps` find the big anonymous read-write mapping (its
+        size is `arena_mb` from /etc/m7/db.conf, in kB) and copy its `Size` into /root/results/m7-diag.txt.
+  - id: t2-faults
+    task: t2
+    desc: the database takes at most 2000 page faults per query
+    node: node
+    cmd: sh /opt/lab/check-faults.sh
+    expect:
+      number: {regex: '^faults_per_op=([0-9]+)', op: "<=", value: 2000}
+    hints:
+      - "One fault maps one page. How many 4 KiB pages are in the arena, and how many 2 MiB ones?"
+      - |-
+        Read `/etc/m7/db.conf` and `/usr/local/bin/m7-ctl`: the database can ask for huge pages; restart it after you
+        change its config.
+  - id: t2-thp
+    task: t2
+    desc: the arena keeps its size and is backed by huge pages that the database asked for
+    node: node
+    cmd: sh /opt/lab/check-thp.sh
+    expect:
+      number: {regex: '^thp_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Changing the host's THP mode changes every lab on this machine, and does not count."
+      - |-
+        After the restart, the arena's `VmFlags` in smaps should show `hg`, and `AnonHugePages` should be most of its
+        `Size`.
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      f=/root/results/m7-diag.txt
+      mode=$(sed -n 's/.*\[\([a-z+]*\)\].*/\1/p' /sys/kernel/mm/transparent_hugepage/enabled)
+      mb=$(sed -n 's/^arena_mb=//p' /etc/m7/db.conf)
+      printf 'thp_mode=%s\narena_kb=%s\n' "$mode" "$((mb * 1024))" > $f
+      [ -n "$mode" ] && [ -n "$mb" ] && m7-ctl status >/dev/null || { cat $f /etc/m7/db.conf; m7-ctl status; false; }
+  - task: t2
+    node: node
+    timeout: 60s
+    cmd: |-
+      sed -i 's/^hugepages=.*/hugepages=on/' /etc/m7/db.conf && m7-ctl restart || { cat /etc/m7/db.conf; false; }
+      ok=0
+      for i in $(seq 1 5); do
+        out=$(sh /opt/lab/check-faults.sh 2>&1); n=${out##*faults_per_op=}
+        case "$n" in ''|*[!0-9]*) ;; *) [ "$n" -le 2000 ] && ok=1 && break ;; esac
+        sleep 1
+      done
+      [ "$ok" = 1 ] || { echo "$out"; m7-ctl status; cat /etc/m7/db.conf; false; }
