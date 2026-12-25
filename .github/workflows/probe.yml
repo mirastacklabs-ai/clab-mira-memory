@@ -15,15 +15,15 @@ concurrency:
 
 jobs:
   probe:
-    name: probe ${{ matrix.lab }} (${{ matrix.arch }})
+    name: probe m8 ${{ matrix.phase }} (${{ matrix.arch }})
     if: startsWith(github.head_ref, 'probe/')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        lab: [m5-swap-thrashing, m7-hugepages]
+        phase: [cascade, partial, fixed, verify]
         include:
           - {os: ubuntu-24.04, arch: amd64}
           - {os: ubuntu-24.04-arm, arch: arm64}
@@ -36,14 +36,14 @@ jobs:
       - name: Probe
         env:
           ARCH: ${{ matrix.arch }}
-          LAB: ${{ matrix.lab }}
+          PHASE: ${{ matrix.phase }}
         run: |
           export MIRA_LAB_HOME="$RUNNER_TEMP/h"
           .dev/mira course add ./
-          bash .github/probe/run.sh "$LAB"
+          bash .github/probe/m8.sh "$PHASE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: probe-${{ matrix.lab }}-${{ matrix.arch }}
+          name: probe-m8-${{ matrix.phase }}-${{ matrix.arch }}
           path: probe-out
           if-no-files-found: warn
