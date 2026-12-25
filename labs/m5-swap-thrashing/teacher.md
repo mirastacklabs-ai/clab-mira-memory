@@ -30,7 +30,8 @@ thrashes. `workingset_refault_file` counts every evicted page read back, so `t2-
 `cgroup` ends `/db`, `hog` is `m5-indexer`, `hog_pid` is the live oldest `m5-indexer`, and that process holds at least
 180 MiB of anonymous memory. While the indexer is in `/db` the saved path must be exactly `/db`; after it has been
 moved, a saved path ending in `/db` still counts. Broken (5 runs, no file): `diag_ok=0`. Fixed (5 runs, right file): 1.
-A saved `/x/db` with the indexer in `/db` gives 0.
+A saved `/x/db` with the indexer in `/db` gives 0. An indexer started more than 300 s after
+the node's PID 1, or after `m5-db`, gives 0.
 
 ### t2-psi
 
@@ -73,13 +74,16 @@ The ready probe waits for this counter to rise.
 ### t2-work
 
 Needs: `m5-db` and `m5-indexer` alive, both started within 300 s of the node's PID 1 (start time, field 22 of
-`/proc/<pid>/stat`) and the indexer not after the database; `batch` `memory.max` a number of at most 160M; the indexer in `/db` or `/batch` with at least 180 MiB of anonymous memory;
-`m5-db` in `/db`, not frozen or stopped; `db` `memory.max` a number of at most 768M; `data.db` not shrunk or
-hole-punched and mapped by `m5-db`; `memory.max` minus `db`'s `anon` at least the file size; three samples of
-`/run/m5/stats` fresh, advancing and at least 3200 `ops_s` (80 % of the 4000 the lab asks for). Broken (5 runs): 0. Fixed (5 runs): 1.
+`/proc/<pid>/stat`) and the indexer not after the database; `batch` `memory.max` a number of at most 160M; the indexer
+in `/db` or `/batch` with at least 180 MiB of anonymous memory; `db`'s `anon` at least 180 MiB (the index is still
+charged to `db`); `m5-db` in `/db`, not frozen or stopped; `db` `memory.max` a number of at most 768M; `data.db` not
+shrunk or hole-punched and mapped by `m5-db`; `memory.max` minus `db`'s `anon` at least the file size; three samples
+of `/run/m5/stats` fresh, advancing and at least 3200 `ops_s` (80 % of the 4000 the lab asks for). Broken (5 runs): 0.
+Fixed (5 runs): 1.
 
 Rejected: killing the indexer and restarting it in `batch` with `batch` `memory.max` raised (stalls and refaults end,
-`work_ok=0`), and restarting it outside the limited groups and then moving it to `batch`.
+`work_ok=0`), and starting it outside the limited groups (even with `m5-db` restarted after it) and then moving it to
+`batch`: its memory is then not charged to `db`.
 
 ## Sim pitfalls
 

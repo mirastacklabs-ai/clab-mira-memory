@@ -80,9 +80,10 @@ solution:
     timeout: 30s
     cmd: |-
       p=$(pgrep -o -x m5-indexer); f=/root/results/m5-diag.txt
+      [ -n "$p" ] || { echo "no m5-indexer is running"; exit 1; }
       cg=$(awk -F: '$1 == 0 {print $3}' /proc/$p/cgroup)
       printf 'cgroup=%s\nhog=%s\nhog_pid=%s\n' "$cg" "$(cat /proc/$p/comm)" "$p" > $f
-      [ -n "$p" ] && [ -n "$cg" ] || { echo "pid=$p cgroup=$cg"; false; }
+      [ -n "$cg" ] || { echo "pid=$p cgroup=$cg"; false; }
   - task: t2
     node: node
     timeout: 240s
