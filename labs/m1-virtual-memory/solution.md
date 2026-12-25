@@ -1,6 +1,6 @@
 # M1 solution
 
-Run these on the node (`mira lab shell node`).
+Run these on the node (`docker exec -it clab-mira-memory-m1-virtual-memory-node bash`).
 
 ## Task 1: Map the regions
 

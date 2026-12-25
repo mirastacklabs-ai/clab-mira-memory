@@ -4,8 +4,11 @@ Level: L1. Nothing is broken here: you read the address space of a running progr
 
 ```sh
 mira lab start memory/m1
-mira lab shell node
+mira lab status                                  # shows the node's container name
+docker exec -it clab-mira-memory-m1-virtual-memory-node bash
 ```
+
+On macOS add `--context` with the docker context `mira lab status` names (for example `colima-mira`).
 
 ## Background
 
