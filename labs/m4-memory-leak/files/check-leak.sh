@@ -35,7 +35,7 @@ vrate=$(get rate_mb_min)
 last=$(awk '$2 == "exit" {l = $0} END {if (l ~ / status=137$/) {split(l, w, /[ =]/); print w[4]}}' /var/log/m4/run.log 2>/dev/null)
 
 near() {
-	awk -v v="$1" -v r="$2" 'BEGIN { exit !(v ~ /^[0-9]+([.][0-9]+)?$/ && r + 0 > 0 && v + 0 >= 0.67 * r && v + 0 <= 1.5 * r) }'
+	awk -v v="$1" -v r="$2" 'BEGIN { exit !(v ~ /^[0-9]+([.][0-9]+)?$/ && r + 0 > 0 && v + 0 >= 0.8 * r && v + 0 <= 1.25 * r) }'
 }
 
 ok=0

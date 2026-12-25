@@ -16,7 +16,7 @@ if ! pgrep -x m4-worker >/dev/null; then
 	WORKER_MIB=$(rand 180 220) setsid -f sh -c 'echo $$ >/sys/fs/cgroup/app/worker/cgroup.procs && echo $$ >/run/m4/worker.pid && exec m4-worker' </dev/null >>/var/log/m4/worker.log 2>&1
 fi
 if ! pgrep -x m4-run >/dev/null; then
-	LEAK_MB_MIN=$(rand 24 48) setsid -f m4-run </dev/null >>/var/log/m4/run.err 2>&1
+	LEAK_MB_MIN=$(rand 12 72) setsid -f m4-run </dev/null >>/var/log/m4/run.err 2>&1
 fi
 
 mkdir -p /run/mira && touch /run/mira/ready
