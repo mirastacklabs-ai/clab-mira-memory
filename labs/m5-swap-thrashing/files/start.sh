@@ -14,8 +14,16 @@ sh /opt/lab/cg-init.sh
 data=/var/lib/m5/data.db
 if ! pgrep -x m5-db >/dev/null; then
 	size=$((272 + $(od -An -N2 -tu2 /dev/urandom) % 33))
-	# O_DIRECT: the file reaches the disk without staying in the page cache.
-	dd if=/dev/urandom of=$data bs=1M count="$size" iflag=fullblock oflag=direct status=none
+	# O_DIRECT: the file reaches the disk without staying in the page cache. 16 MiB a second: the disk is shared.
+	rm -f $data
+	i=0
+	while [ "$i" -lt "$size" ]; do
+		n=$((size - i))
+		[ "$n" -le 16 ] || n=16
+		dd if=/dev/urandom of=$data bs=1M count="$n" seek="$i" iflag=fullblock oflag=direct conv=notrunc status=none
+		i=$((i + n))
+		sleep 1
+	done
 	# Drop whatever pages of this one file are still cached.
 	dd of=$data oflag=nocache conv=notrunc count=0 status=none
 fi

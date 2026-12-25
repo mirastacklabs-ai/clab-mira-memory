@@ -23,7 +23,14 @@ Give the database's cgroup room for the file and for what is already charged to 
 
 ```sh
 echo 512M > /sys/fs/cgroup/db/memory.max
-sh /opt/lab/check-psi.sh                # repeat until it is close to 0; this takes a minute or two
+# read the file back once from inside db, at 16 MiB/s, so the cache fills in about 20 s
+sh -c 'echo $$ >/sys/fs/cgroup/db/cgroup.procs
+  n=$(($(stat -c %s /var/lib/m5/data.db) / 1048576)); i=0
+  while [ "$i" -lt "$n" ]; do
+    dd if=/var/lib/m5/data.db of=/dev/null bs=1M skip="$i" count=16 status=none; i=$((i + 16)); sleep 1
+  done'
+sh /opt/lab/check-refaults.sh           # repeat until both are close to 0
+sh /opt/lab/check-psi.sh
 ```
 
 Moving the indexer is not a fix. It looks like one, but its 192 MiB stay charged to `db`:
@@ -39,4 +46,4 @@ cat /sys/fs/cgroup/db/memory.current    # unchanged
 mira lab solution --apply
 ```
 
-It raises `db`'s limit to 512M and waits for the stalls to end.
+It raises `db`'s limit to 512M, warms the cache and waits for the refaults and stalls to end.
