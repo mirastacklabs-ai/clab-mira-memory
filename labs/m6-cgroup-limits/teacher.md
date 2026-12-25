@@ -38,7 +38,7 @@ Measured on colima-mira, 5 runs each: broken 13, 14, 13, 14, 13; fixed 0, 0, 0, 
 
 ### t2-jobs
 
-`jobs_60s`: rise of the job counter over the last 60 samples of `/run/m6/mon.log`; bound 10. When it rose, `app` must
+`jobs_60s`: rise of the job counter over the last 60 samples of `/run/m6/mon.log`; bound 6 (§5: worst fixed 14 → at most 9; broken 0; 6 leaves room for slower CI runners). When it rose, `app` must
 also be seen holding at least 90 % of a job.
 
 Measured on colima-mira, 5 runs each: broken 0, 0, 0, 0, 0; fixed 14, 14, 15, 16, 14 (VM shared with other labs). The
