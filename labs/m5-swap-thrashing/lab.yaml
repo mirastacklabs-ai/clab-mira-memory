@@ -12,8 +12,8 @@ ready:
     - node: node
       cmd: >-
         test -f /run/mira/ready && test -s /run/m5/stats &&
-        awk '$1 == "workingset_refault_file" && $2 > 5000 {ok = 1} END {exit !ok}' /sys/fs/cgroup/db/memory.stat &&
-        awk '$1 == "some" {sub(/^total=/, "", $5); exit !($5 >= 1000000)}' /sys/fs/cgroup/db/memory.pressure
+        a=$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/db/memory.stat) && sleep 2 &&
+        b=$(awk '$1 == "workingset_refault_file" {print $2}' /sys/fs/cgroup/db/memory.stat) && [ $((b - a)) -ge 400 ]
 tasks:
   - id: t1
     title: Find the squeeze
@@ -40,7 +40,7 @@ checks:
     node: node
     cmd: sh /opt/lab/check-stall.sh
     expect:
-      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 5}
+      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 4}
     hints:
       - |-
         There is no swap here: anonymous memory stays put, so the database's file pages are the only thing the kernel
@@ -48,6 +48,20 @@ checks:
       - |-
         Give the working set room: compare the limit of the database's group with what is charged to it, again after
         each change you make. Then watch `total=` stop growing; give the cache a minute or two to refill.
+  - id: t2-refaults
+    task: t2
+    desc: the database's cgroup hardly reads evicted file pages back
+    node: node
+    cmd: sh /opt/lab/check-refaults.sh
+    expect:
+      number: {regex: '^refaults_per_s=([0-9]+)', op: "<=", value: 100}
+    hints:
+      - |-
+        Watch `workingset_refault_file` in the database group's `memory.stat`: every count is a page that was evicted and
+        then needed again.
+      - |-
+        All of the data file must fit next to whatever is already charged to the group. The count stops rising once the
+        cache has filled again.
   - id: t2-work
     task: t2
     desc: both processes, the whole data file and a real limit are still there
@@ -71,17 +85,26 @@ solution:
       [ -n "$p" ] && [ -n "$cg" ] || { echo "pid=$p cgroup=$cg"; false; }
   - task: t2
     node: node
-    timeout: 180s
+    timeout: 240s
     cmd: |-
       echo 512M > /sys/fs/cgroup/db/memory.max
-      v=NA; quiet=0
+      # Warm the cache from inside the db's cgroup, at 16 MiB/s.
+      sh -c 'echo $$ >/sys/fs/cgroup/db/cgroup.procs
+        n=$(($(stat -c %s "$1") / 1048576))
+        i=0
+        while [ "$i" -lt "$n" ]; do
+          dd if="$1" of=/dev/null bs=1M skip="$i" count=16 status=none
+          i=$((i + 16))
+          sleep 1
+        done' sh /var/lib/m5/data.db
+      v=NA; r=NA
       end=$(($(date +%s) + 150))
       while [ "$(date +%s)" -lt "$end" ]; do
+        r=$(sh /opt/lab/check-refaults.sh); r=${r#*=}
         v=$(sh /opt/lab/check-stall.sh); v=${v#*=}
-        if awk -v v="$v" 'BEGIN {exit !(v != "NA" && v <= 1)}'; then quiet=$((quiet + 1)); else quiet=0; fi
-        [ "$quiet" -ge 2 ] && exit 0
+        awk -v v="$v" -v r="$r" 'BEGIN {exit !(v != "NA" && r != "NA" && v <= 2.5 && r <= 50)}' && exit 0
       done
-      echo "stall_ms_per_s=$v"
+      echo "stall_ms_per_s=$v refaults_per_s=$r"
       cat /sys/fs/cgroup/db/memory.max /sys/fs/cgroup/db/memory.current /sys/fs/cgroup/db/memory.pressure
       grep -E '^(anon|file|workingset_refault_file) ' /sys/fs/cgroup/db/memory.stat
       cat /run/m5/stats
