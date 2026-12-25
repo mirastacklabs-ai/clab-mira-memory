@@ -15,7 +15,7 @@ printf 'oom_kills=%s\npeak_mb=%s\n' "$(awk '$1 == "oom_kill" {print $2}' memory.
   "$(( $(cat memory.peak) / 1048576 ))" > /root/results/m6-diag.txt
 ```
 
-The peak is about 121 to 153 MiB; it differs from start to start.
+One job's peak is 122 to 152 MiB; it differs from start to start.
 
 ## Task 2: Fit the limit
 

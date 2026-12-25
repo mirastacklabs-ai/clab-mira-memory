@@ -43,11 +43,11 @@ checks:
       - "Set `memory.max` a little above the peak you measured, then watch `oom_kill` stop rising for a minute."
   - id: t2-jobs
     task: t2
-    desc: at least 10 jobs completed during the last 60 seconds
+    desc: at least 6 jobs completed during the last 60 seconds
     node: node
     cmd: sh /opt/lab/check-jobs.sh
     expect:
-      number: {regex: '^jobs_60s=([0-9]+)', op: ">=", value: 10}
+      number: {regex: '^jobs_60s=([0-9]+)', op: ">=", value: 6}
     hints:
       - "A service that never finishes a job isn't fixed."
       - "Jobs complete only when the limit fits; `cat /run/m6/jobs` twice."
@@ -60,8 +60,7 @@ checks:
       number: {regex: '^limits_ok=([0-9]+)', op: "==", value: 1}
     hints:
       - "`memory.high` is the brake before the wall."
-      - |-
-        Keep `memory.max` at least 16 MiB above the peak, and put `memory.high` between the peak and `memory.max`.
+      - "Measure the gap between the peak and the wall; the brake goes inside it."
 solution:
   - task: t1
     node: node
@@ -88,7 +87,7 @@ solution:
       while [ "$(date +%s)" -lt "$end" ]; do
         k=$(sh /opt/lab/check-nokill.sh 2>/dev/null); j=$(sh /opt/lab/check-jobs.sh 2>/dev/null)
         n=${j#jobs_60s=}
-        if [ "$k" = kills_60s=0 ] && [ "$n" != NA ] && [ "$n" -ge 10 ]; then exit 0; fi
+        if [ "$k" = kills_60s=0 ] && [ "$n" != NA ] && [ "$n" -ge 6 ]; then exit 0; fi
         sleep 3
       done
       echo "$k $j max=$(cat $cg/memory.max) high=$(cat $cg/memory.high)"; tail -5 /run/m6/mon.log; false

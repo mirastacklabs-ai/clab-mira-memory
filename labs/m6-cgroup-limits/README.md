@@ -18,7 +18,7 @@ to limit and observe it. A controller (here `memory`) is enabled for the childre
 `cgroup.subtree_control`. A process is in the group whose `cgroup.procs` lists it; `/proc/<pid>/cgroup` names it.
 
 The service runs in `/sys/fs/cgroup/app`. It is a supervisor, `m6-run`, which starts `m6-worker` again whenever it
-exits (after 1 s; after 3 s if it was killed with signal 9, so a kill loop does not flood the kernel log). The worker does one job after another: it takes memory, holds it briefly, gives it back, and counts the job in
+exits (after a short pause, longer after some exits). The worker does one job after another: it takes memory, holds it briefly, gives it back, and counts the job in
 `/run/m6/jobs` (`jobs=<n> ts=<unix>`). Every job needs the same amount of memory.
 
 | File | Meaning |
@@ -62,7 +62,7 @@ peak_mb=<peak of one job, in MiB>
 
 Set `memory.max` of `app` with headroom over the peak, and `memory.high` between the peak and `memory.max`, so that
 jobs complete with no OOM kill for a full minute. In production you would watch for longer (say 5 minutes); here the
-window is 60 seconds, so wait at least that long after your last change before you run `mira lab check`. Keep
+window is 60 seconds, so wait at least 70 seconds after your last change before you run `mira lab check`. Keep
 `memory.max` at or below 512 MiB: a limit that limits nothing is not an answer.
 
 Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps with one check.
