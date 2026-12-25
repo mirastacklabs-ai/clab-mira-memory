@@ -42,7 +42,7 @@ Measured on colima-mira, 5 runs each: broken 13, 14, 13, 14, 13; fixed 0, 0, 0, 
 also be seen holding at least 90 % of a job.
 
 Measured on colima-mira, 5 runs each: broken 0, 0, 0, 0, 0; fixed 14, 14, 15, 16, 14 (VM shared with other labs). The
-bound 10 is 0.71 of the worst fixed value.
+bound 6 is 0.43 of the worst fixed value (14).
 
 ### t2-limits
 
