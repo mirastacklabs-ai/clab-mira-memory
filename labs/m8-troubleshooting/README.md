@@ -22,7 +22,7 @@ A supervisor, `m3-run`, starts them from `/etc/m3/services.conf` and restarts wh
 Read the whole picture before you change anything: `memory.events` and `memory.events.local`, `memory.pressure`,
 `memory.stat` per cgroup, `ps`, `oom_score_adj`, the supervisor's log. Then fix in the order that stops the bleeding.
 
-Trouble builds up slowly: the first out-of-memory kill comes about 7 to 11 minutes after the start.
+Trouble builds up slowly: the first out-of-memory kill in `svc` comes about 6 to 14 minutes after the start.
 
 ## The service level (SLO)
 

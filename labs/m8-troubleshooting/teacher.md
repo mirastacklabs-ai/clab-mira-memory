@@ -21,7 +21,15 @@ A kill in `svc` is counted as `oom` in `svc/memory.events.local` (the limit that
 victim's cgroup. Use the `.local` file to tell "svc ran out" from "a child hit its own limit".
 
 Timeline: the leak rate is random from 45 to 110 MiB a minute. The first kill that the whole of `svc` causes comes
-later than a learner expects, because `memory` has to fill with anonymous memory first. The leak rate can also be
+later than a learner expects, because `svc` has to fill with anonymous memory first: measured 350 s after an API
+start at 110 MiB a minute and 831 s at 45.
+
+In the broken state each shortage of `svc` kills two processes, not one: `m5-db` first (it has the highest
+`oom_score_adj`), then `m4-api` 1 to 2 s later, because killing the database frees almost nothing: what it holds is
+file cache. Seen in 2 of 2 shortages, with every service pinned to CPU 7. Once the API has its own limit, each of its
+kills takes one process (7 of 7). This is a good question for the learner: why did the first kill not help?
+
+The leak rate can also be
 read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_MIN`): a known shortcut; ask how they would measure it on a
 real service.
 
@@ -54,9 +62,12 @@ The database's refaults separate far better than the stall time: 400 to 1200 pag
 contained, at most 15 when it is. The monitor's `stall` reason uses both: more than 10 ms of stall or more than 100
 refaults in a second.
 
-While the database reads its pages back (up to about two minutes after the fix) both can still be high.
+While the database reads its pages back (up to about three minutes after the fix) both can still be high: up to
+55 ms and 600 refaults in the first 30 s, under 17 refaults and 3.3 ms a second after 180 s.
 
 ### t2-backup
+
+Broken and fixed state: 1 (stopping or faking the backup gives 0).
 
 `m8-backup`, started by the supervisor, is in `svc/backup`, `bytes` in `/run/m8/backup.stats` and the process's read
 counter advance by at least 8 and 16 MiB in 2.5 s, `svc` `memory.max` is at most 640 MiB, and the database and the API
@@ -64,11 +75,26 @@ are in their own cgroups.
 
 ### t3-victim
 
-The conf and the running processes agree: `m5-db` at -500 or lower, `m4-api` at 0 or higher.
+The conf and the running processes agree: `m5-db` at -500 or lower, `m4-api` at 0 or higher. Broken 0, fixed 1.
 
 ### t4-slo
 
 At least 90 % good over the last 300 lines of `/run/m8/slo`, only from the running monitor, at least 300 s old.
+
+Full fix: 95 to 100 (three runs before the replay runs). Every partial fix stays under 90:
+
+| Fixes applied | Good % | Most frequent reason |
+|---|---|---|
+| none | 0 | `victim` (with `uncapped`, `stall`) |
+| t1 | 0 | `victim` |
+| t2 | 0 | `victim` and `uncapped` |
+| t3 | 0 | `uncapped` |
+| t1 and t2 | 0 | `victim` |
+| t1 and t3 | 14 and 43 (two runs) | `stall` |
+| t2 and t3 | 0 | `uncapped` |
+
+The rows with 0 are 0 by construction: the reason is present in every second. Without `uncapped`, t2 and t3 alone
+would pass for the first minutes after each start of the API, while it is still small.
 
 ### t4-report
 
