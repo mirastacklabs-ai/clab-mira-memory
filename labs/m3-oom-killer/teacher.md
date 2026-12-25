@@ -35,11 +35,12 @@ machine, so no check reads it. Measured on arm64: `diag_ok=0` before in 5 of 5 r
 
 ### t2-survive
 
-Waits for `oom_kill` in `svc` to rise (up to 11 s once the database and the batch job are up), then needs: the same `m3-db` PID still
-running in `svc` with at least 100 MiB resident and its `ops` counter advancing, no new database kill in `run.log`,
-and the batch process that ran when the check started gone, killed by signal 9. `NA` means no batch job is running or no OOM kill happened: the limit was raised, the batch job shrunk or stopped, or the
-database shrunk. Measured on arm64 colima-mira: `survive=0` broken in 17 of 17
-runs, `survive=1` fixed in 17 of 17; a run takes 4 to 11 s.
+Waits for `oom_kill` in `svc` to rise (up to 11 s once the batch job and the database are up), then needs: the same
+`m3-db` PID still running in `svc` with at least 100 MiB resident and its `ops` counter advancing, no new database
+kill in `run.log`, and the batch process that ran when the check started gone, killed by signal 9. `NA` means no batch
+job is running or no OOM kill happened: the limit was raised, the batch job shrunk or stopped, or the database shrunk.
+Measured on arm64 colima-mira: `survive=0` broken in 5 of 5 runs (7 to 12 s), `survive=1` fixed in 5 of 5
+(5 to 10 s).
 
 ### t2-persist
 
