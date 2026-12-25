@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Keeps m4-api running in its cgroup.
+mkdir -p /var/log/m4 /run/m4
+while :; do
+	sh -c 'echo $$ >/sys/fs/cgroup/app/api/cgroup.procs && exec m4-api' </dev/null >>/var/log/m4/api.log 2>&1 &
+	p=$!
+	wait "$p"
+	s=$?
+	echo "$(date +%s) exit pid=$p status=$s" >>/var/log/m4/run.log
+	sleep 1
+done
