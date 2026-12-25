@@ -21,39 +21,42 @@ learner to run and paste `memory.stat` if the tutor cannot read it.
 ### t1-diag
 
 `cache_mb` within 2 % of live `file` and `anon_mb` within 3 MiB of live `anon` of `app`, both in MiB, with `m2-api`
-running in `app`. The check re-reads the archive first if part of it has left the cache. Measured on arm64:
-`diag_ok=0` before the file is saved, `diag_ok=1` after the solution.
+running in `app`; it prints `NA` when the file, a key or `memory.stat` is missing. The check re-reads the archive
+first if part of it has left the cache. Measured on arm64:
+`diag_ok=NA` before the file is saved (5 of 5 runs), `diag_ok=1` after the solution (5 of 5).
 
-### t2-quiet
+### t2-alert
 
-Fills the rest of `app` with page cache (a temporary sparse file, no disk I/O), so `memory.current` is at the limit,
-then runs the alert: it must print `OK`. It also needs `m2-api` running in `app`, the cgroup limits unchanged and
-`/etc/m2/alert.conf` unchanged (`threshold_pct=40`).
+Runs two states in an order taken from `/dev/urandom`, and runs the alert once in each. It prints `alert_ok=1` only
+when the quiet state gave `OK` and the fill state gave `ALERT`. Both states do the same things: read a temporary
+sparse file until `app` is full of page cache (no disk I/O), then start a probe, compiled from the lab's read-only
+source, under a random name with `oom_score_adj` 1000. The probe gets its size on stdin: about 4 MiB in the quiet
+state, enough to bring anonymous memory to 88 % of the limit in the fill state. The check gives `NA` when a state is
+not reached (in the fill state: anonymous memory below 85 % of `memory.max`). It needs `m2-api` running in `app`, the
+cgroup limits unchanged and `/etc/m2/alert.conf` unchanged (`threshold_pct=40`). Afterwards it re-reads the archive.
 
-`used_pct` seen by the alert, arm64 (colima-mira), 5 runs each plus 2 each with `m2-api` at 40 and at 60 MiB:
+Measured on arm64 (colima-mira), each run 11 to 12 s:
 
-| Alert | cache full (`t2-quiet`) | anonymous memory high (`t2-fires`) |
-|---|---|---|
-| broken (`current`) | 99 | 99 |
-| fixed (`current - file`) | 7 to 11 | 88 |
+| Alert | cache full (quiet state) | anonymous memory high (fill state) | `alert_ok` |
+|---|---|---|---|
+| broken (`current`), 5 runs | 99 | 99 | 0 in 5 of 5 |
+| fixed (`current - file`), 5 runs | 10 | 88 | 1 in 5 of 5 |
 
-The threshold of 40 is more than 1.5 times the worst quiet value of the fixed alert (11), less than half the broken
-value (99), and less than the firing value divided by 1.5 (58).
-
-### t2-fires
-
-Starts a probe in `app` that brings anonymous memory to 88 % of the limit, runs the alert once every page is
-touched, and expects `ALERT`. Same preconditions as `t2-quiet`. The broken alert passes this check too.
+The threshold of 40 is more than 1.5 times the quiet value of the fixed alert, less than half the broken value, and
+less than the fill value divided by 1.5 (58). `echo OK`, `echo ALERT`, and alerts that look for the check's name, the
+probe, the temporary files or the number of processes all get `alert_ok=0`.
 
 ## Sim pitfalls
 
 - `free` shows the whole VM, so its numbers have nothing to do with the 512 MiB limit.
 - A megabyte of 1000000 bytes instead of MiB makes `t1-diag` fail.
-- After `t2-fires` the cache is read in again from disk; a `cache_mb` taken in between is stale.
-- Changing `alert.conf` or the limits of `app` fails the t2 checks; `mira lab reset` restores them.
-- `current - inactive_file` (the Kubernetes working set) keeps active cache in the number: its blind spot. It passes
-  `t2-quiet` where the archive's pages stay inactive (colima-mira, kernel 7.3, multi-gen LRU) and fails it where the
-  kernel has moved them to the active list. `file` covers both lists.
+- After `t2-alert` the cache is read in again from disk; a `cache_mb` taken in between is stale.
+- Changing `alert.conf` or the limits of `app` fails `t2-alert`; `mira lab reset` restores them.
+- `current - inactive_file` (the Kubernetes working set) keeps active cache in the number: its blind spot. Whether
+  it passes `t2-alert` depends on the kernel's LRU. With the multi-generational LRU (colima-mira, kernel 7.3) pages
+  read with `read()` stay inactive, even after a second read, and the formula passes. With the classic two-list LRU
+  the second read moves them to the active list, the formula counts them as used and fails (expected from how the
+  kernel works, not measured here). The check accepts both results; `file` covers both lists and passes everywhere.
 
 ## If stuck
 
