@@ -1,0 +1,52 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# usage: m3-run    (env: M3_CONF, M3_LOG, M3_PIDDIR)
+# conf line: <name> <oom_score_adj> <cgroup> [VAR=value ...]
+set -u
+conf=${M3_CONF:-/etc/m3/services.conf}
+log=${M3_LOG:-/var/log/m3/run.log}
+piddir=${M3_PIDDIR:-/run/m3}
+
+mkdir -p "$piddir" "$(dirname "$log")"
+if [ -s "$piddir/m3-run.pid" ] && kill -0 "$(cat "$piddir/m3-run.pid")" 2>/dev/null; then
+	exit 0
+fi
+echo $$ >"$piddir/m3-run.pid"
+
+supervise() {
+	name=$1
+	while :; do
+		line=$(sed 's/#.*//' "$conf" | awk -v n="$name" '$1 == n { print; exit }')
+		set -f
+		# shellcheck disable=SC2086
+		set -- $line
+		set +f
+		if [ $# -lt 3 ]; then
+			sleep 1
+			continue
+		fi
+		adj=$2
+		cg=$3
+		shift 3
+		# shellcheck disable=SC2016
+		sh -c 'echo $$ >"/sys/fs/cgroup/$1/cgroup.procs" || exit 126
+			echo "$2" >/proc/self/oom_score_adj
+			n=$3
+			shift 3
+			exec env "$@" "$n"' sh "$cg" "$adj" "$name" "$@" </dev/null >>"/var/log/$name.log" 2>&1 &
+		pid=$!
+		echo "$pid" >"$piddir/$name.pid"
+		status=0
+		wait "$pid" || status=$?
+		signal=0
+		[ "$status" -le 128 ] || signal=$((status - 128))
+		echo "$(date +%s) exit name=$name pid=$pid status=$status signal=$signal" >>"$log"
+		if [ "$signal" -eq 9 ]; then sleep 3; else sleep 1; fi
+	done
+}
+
+# shellcheck disable=SC2013
+for name in $(sed 's/#.*//' "$conf" | awk 'NF >= 3 { print $1 }'); do
+	supervise "$name" &
+done
+wait
