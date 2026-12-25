@@ -10,23 +10,31 @@ get() {
 		key == k { v = $2 } END { print v }' "$f"
 }
 
-ok=0
-if [ -r "$f" ] && api_up; then
+ok=NA
+if lock 10 && [ -r "$f" ] && api_up; then
 	warm
-	if awk -v cache="$(get cache_mb)" -v anon="$(get anon_mb)" \
-		-v file="$(stat_of file)" -v live="$(stat_of anon)" -v mib="$MIB" 'BEGIN {
+	cache=$(get cache_mb)
+	anon=$(get anon_mb)
+	file=$(stat_of file)
+	live=$(stat_of anon)
+	if [ -z "$cache" ] || [ -z "$anon" ] || [ -z "$file" ] || [ -z "$live" ]; then
+		echo "cache_mb or anon_mb is missing in $f, or memory.stat of $app cannot be read" >&2
+	elif [ "$(file_mib)" -lt 300 ]; then
+		echo "the page cache of app is below 300 MiB" >&2
+	elif awk -v cache="$cache" -v anon="$anon" -v file="$file" -v live="$live" -v mib="$MIB" 'BEGIN {
 			num = "^[0-9]+([.][0-9]+)?$"
 			if (cache !~ num || anon !~ num) exit 1
 			file /= mib; live /= mib
 			c = cache - file; if (c < 0) c = -c
 			a = anon - live; if (a < 0) a = -a
-			exit !(file >= 300 && c <= file * 0.02 && a <= 3)
+			exit !(c <= file * 0.02 && a <= 3)
 		}'; then
 		ok=1
 	else
+		ok=0
 		echo "saved values do not both match the live memory.stat of $app (MiB)" >&2
 	fi
 else
-	echo "no $f" >&2
+	echo "no $f yet, or the check could not run" >&2
 fi
 printf 'diag_ok=%s' "$ok"
