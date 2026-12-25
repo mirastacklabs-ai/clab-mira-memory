@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A read-only "database": random 4 KiB page reads from a mapped file at a fixed rate.
+// A read-only "database": random 4 KiB page reads from a mapped file at a fixed rate. Each lookup finds the
+// record through the mapping, then reads FIELDS single bytes of it through separate file handles.
 // Environment: DATA (file), RATE (reads per second), STATS (stats file).
 #define _GNU_SOURCE
 #include <errno.h>
@@ -14,6 +15,7 @@
 #include <unistd.h>
 
 #define PAGE 4096UL
+#define FIELDS 6
 #define TICK_NS 10000000L
 #define NS 1000000000L
 
@@ -81,6 +83,13 @@ int main(void)
 		die("madvise");
 	close(fd);
 
+	int field[FIELDS];
+	for (int k = 0; k < FIELDS; k++) {
+		field[k] = open(data, O_RDONLY);
+		if (field[k] < 0 || posix_fadvise(field[k], 0, 0, POSIX_FADV_RANDOM) != 0)
+			die(data);
+	}
+
 	uint64_t x = 0;
 	fd = open("/dev/urandom", O_RDONLY);
 	if (fd < 0 || read(fd, &x, sizeof x) != (ssize_t)sizeof x)
@@ -96,7 +105,13 @@ int main(void)
 			x ^= x << 13;
 			x ^= x >> 7;
 			x ^= x << 17;
-			(void)map[(x % pages) * PAGE];
+			off_t at = (off_t)((x % pages) * PAGE);
+			(void)map[at];
+			for (int k = 0; k < FIELDS; k++) {
+				char c;
+				if (pread(field[k], &c, 1, at) != 1)
+					die("pread");
+			}
 			ops++;
 		}
 		int64_t now = now_ns();

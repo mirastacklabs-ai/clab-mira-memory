@@ -21,16 +21,13 @@ mkfile() {
 mkfile /var/lib/m8/data.db 288
 mkfile /var/lib/m8/archive.dat 400
 
-# The database's file has been in use for a while: read it in from the database's cgroup, several
-# times over, at 16 MiB/s from the disk (the repeat reads come from the cache).
+# The database has been up for a while: read its file in from its cgroup, at 16 MiB/s.
 if ! pgrep -x m5-db >/dev/null; then
 	# shellcheck disable=SC2016
 	sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
 		i=0
 		while [ "$i" -lt 288 ]; do
-			for _ in 1 2 3 4 5 6 7 8; do
-				dd if="$1" of=/dev/null bs=1M skip="$i" count=16 status=none
-			done
+			dd if="$1" of=/dev/null bs=1M skip="$i" count=16 status=none
 			i=$((i + 16))
 			sleep 1
 		done' sh /var/lib/m8/data.db
