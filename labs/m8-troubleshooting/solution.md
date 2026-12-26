@@ -27,14 +27,14 @@ echo 64M > /sys/fs/cgroup/svc/backup/memory.max
 
 The other accepted fix is `echo 320M > /sys/fs/cgroup/svc/db/memory.low`. The database reads its pages back by
 itself in a few minutes. To do it sooner, read its file from inside its own cgroup (so the pages are charged to
-it), at 16 MiB a second:
+it), at 8 MiB a second (the backup reads another 8):
 
 ```sh
 sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
   i=0
   while [ "$i" -lt 288 ]; do
-    dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=16 status=none
-    i=$((i + 16))
+    dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=8 status=none
+    i=$((i + 8))
     sleep 1
   done'
 ```

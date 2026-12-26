@@ -76,9 +76,9 @@ int main(void)
 			next.tv_nsec -= NS;
 			next.tv_sec++;
 		}
-		/* no catching up after a long stall: the read rate never exceeds the pace */
+		/* no catching up after a stall: the read rate never exceeds the pace */
 		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (now.tv_sec - next.tv_sec > 1)
+		if ((now.tv_sec - next.tv_sec) * NS + now.tv_nsec - next.tv_nsec > STEP_NS)
 			next = now;
 		while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR)
 			;

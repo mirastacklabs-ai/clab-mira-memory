@@ -106,12 +106,12 @@ solution:
       b=/sys/fs/cgroup/svc/backup
       echo 64M > $b/memory.max
       end=$(($(date +%s) + 150)); v=
-      # read the database's file back in from its own cgroup, at 16 MiB/s
+      # read the database's file back in from its own cgroup, at 8 MiB/s (the backup reads another 8)
       sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
         i=0
         while [ "$i" -lt 288 ]; do
-          dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=16 status=none
-          i=$((i + 16))
+          dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=8 status=none
+          i=$((i + 8))
           sleep 1
         done'
       while [ "$(date +%s)" -lt "$end" ]; do
