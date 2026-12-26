@@ -79,10 +79,10 @@ lim() {
 	echo "$best"
 }
 
-# the cgroup path $1 is held under 256 MiB
+# the cgroup path $1 is held under a limit of 32 to 256 MiB (the monitor and check-leak.sh)
 api_capped() {
 	l=$(lim "$1")
-	[ -n "$l" ] && [ "$l" -le 268435456 ]
+	[ -n "$l" ] && [ "$l" -ge 33554432 ] && [ "$l" -le 268435456 ]
 }
 
 # true when file $1 holds a number of at most $2 bytes
