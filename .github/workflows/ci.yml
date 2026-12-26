@@ -33,6 +33,7 @@ jobs:
         with:
           persist-credentials: false
       - run: make lint DOCKER=docker
+      - run: make tarball-check DOCKER=docker
 
   image:
     name: image (${{ matrix.arch }})

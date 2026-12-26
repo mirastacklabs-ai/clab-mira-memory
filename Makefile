@@ -56,7 +56,7 @@ export RULES_AWK
 .DEFAULT_GOAL := help
 .PHONY: help lint lint-md lint-sh lint-yaml version-check contract-check sync-m8 sync-m8-check sync-rules sync-rules-check \
         telemetry-flip validate dev-mira \
-        image image-smoke course.tar.gz verify clean
+        image image-smoke course.tar.gz tarball-check verify clean
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_.-]+:.*## /{printf "  \033[36m%-15s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -146,11 +146,16 @@ image-smoke: ## Smoke test the node image where labs run
 
 course.tar.gz: ## Package the course
 	$(RUN) -e SOURCE_DATE_EPOCH=$(shell git log -1 --format=%ct) $(TAR_IMAGE) sh -c \
-	  'tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$$SOURCE_DATE_EPOCH --exclude=.DS_Store -czf course.tar.gz course.yaml labs $(wildcard teacher) LICENSE README.md'
+	  'tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@$$SOURCE_DATE_EPOCH --exclude=.DS_Store -czf course.tar.gz course.yaml labs dashboards $(wildcard teacher) LICENSE README.md'
+
+tarball-check: course.tar.gz dev-mira ## Install the packaged course.tar.gz from a fresh home, as `mira course add memory` does
+	rm -rf .dev/tarcheck "$(LAB_HOME)/tarcheck" && mkdir -p .dev/tarcheck "$(LAB_HOME)/tarcheck"
+	tar -xzf course.tar.gz -C .dev/tarcheck
+	MIRA_LAB_HOME="$(LAB_HOME)/tarcheck" $(MIRA) course add .dev/tarcheck
 
 verify: dev-mira ## Replay every lab (start, check, solution, check, destroy)
 	MIRA_LAB_HOME="$(LAB_HOME)" $(MIRA) course add ./
 	MIRA_LAB_HOME="$(LAB_HOME)" MIRA_DOCKER_CONTEXT=$(LAB_CONTEXT) $(MIRA) lab verify --all --course memory --verbose
 
 clean: ## List the build outputs; remove them by hand
-	@ls -d .dev/home course.tar.gz course.tar.gz.sha256 2>/dev/null || true
+	@ls -d .dev/home .dev/tarcheck course.tar.gz course.tar.gz.sha256 2>/dev/null || true
