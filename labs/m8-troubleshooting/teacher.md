@@ -17,6 +17,9 @@
   Ask the learner to run the command and paste the output.
 - Containers see the VM-wide `/proc/meminfo` (also `free`, `vmstat`, `/proc/pressure`). For the node or a
   service, read its cgroup: `/sys/fs/cgroup/.../memory.*`.
+- `query_metrics` (PromQL, only with `lab start` telemetry): `mira_host_memory_bytes{field="MemAvailable"}`
+  (fields from `/proc/meminfo`), `rate(mira_host_pressure_seconds_total{resource="memory",kind="full"}[1m])`,
+  `mira_cgroup_memory_bytes` and `mira_cgroup_pressure_seconds_total` (per `container`; whole nodes, not their sub-cgroups).
 <!-- session-rules:end -->
 
 ## Learning goals
@@ -41,7 +44,8 @@ victim's cgroup. Use the `.local` file to tell "svc ran out" from "a child hit i
 
 Timeline: the leak rate is random from 45 to 110 MiB a minute. The first kill that the whole of `svc` causes comes
 later than a learner expects, because `svc` has to fill with anonymous memory first: measured 350 s after an API
-start at 110 MiB a minute and 831 s at 45.
+start at 110 MiB a minute and 831 s at 45. In CI the first kill in `svc` came after (min/median/max) 351/543/625 s on
+amd64 and 346/495/782 s on arm64.
 
 In the broken state each shortage of `svc` kills two processes, not one: `m5-db` first (it has the highest
 `oom_score_adj`), then `m4-api` 1 to 2 s later, because killing the database frees almost nothing: what it holds is
@@ -57,7 +61,8 @@ the learner to run and paste `memory.stat`, `/run/m8/slo`, the supervisor log an
 
 ## Checks
 
-Measured on arm64 colima-mira (kernel 7.3.6, MGLRU on). CI figures for amd64 and arm64 are added from the probe run.
+Measured on arm64 colima-mira (kernel 7.3.6, MGLRU on), and by a CI probe on amd64 and arm64 (5 runs each). CI
+figures are min/median/max, written amd64 | arm64. `lab verify` passed 5 of 5 times on each, in 493 to 509 s.
 
 ### t1-leak
 
@@ -69,17 +74,20 @@ The live `m4-api` (started by the supervisor, with its configured rate) is in a 
 Memory stall of `svc/db` in ms per second, averaged over 6 s. `NA` until one of the two remedies is in place
 (`memory.max` or `memory.high` of at most 96 MiB on the backup's cgroup or a parent up to `svc/backup`, or
 `svc/db` `memory.low` or `memory.min` of at least 320 MiB), or when the database is not running whole in `svc/db`.
-Threshold `<= 4`.
+Threshold `<= 2`.
 
-| State | Range (ms/s, 6 s averages) |
-|---|---|
-| Nothing fixed, the API from 260 MiB (5 runs of 20 windows) | medians 6.0 to 16.4; windows 1.5 to 42 |
-| All fixes (5 runs of 10 windows) | 0.0 |
+| State (CI, raw ms/s) | amd64 | arm64 |
+|---|---|---|
+| Cascade (nothing fixed) | 0/8.1/40 | 0/9.6/57 |
+| Partial fixes | 0/12.4/191 | 0/17.3/181 |
+| All fixes | 0 | 0 |
 
-The check prints `NA` in the broken state, so it fails there however low the stall is. Just after a start, with only
-the leak capped, the database may not stall for minutes: the backup's pages are evicted first. The monitor's `stall`
-reason is stricter than this check: more than 10 ms of stall in a second, or more than 100 refaults a second over two
-seconds (refaults averaged 1100 to 1400 a second broken; at most 1 fixed, from the CI probe).
+The threshold follows plan §5: the worst fixed value is 0, and the lowest median of a broken run is 4.5 (amd64) and
+5.6 (arm64). A single window can read 0 while the lab is broken, so the stall number alone does not keep a broken lab
+failing: the `NA` guard does. The check prints `NA` until a remedy is in place. Just after a start, with only the leak
+capped, the database may not stall for minutes: the backup's pages are evicted first. The monitor's `stall` reason is
+stricter than this check: more than 10 ms of stall in a second, or more than 100 refaults a second over two seconds
+(refaults averaged 1100 to 1400 a second broken; at most 1 fixed, from the CI probe).
 
 ### t2-backup
 
@@ -89,10 +97,16 @@ Broken and fixed state: 1 (stopping or faking the backup gives 0).
 counter advance by at least 8 and 16 MiB in 2.5 s, `svc` `memory.max` is at most 640 MiB, and the database and the API
 are in their own cgroups.
 
-The backup streams 8 MiB a second with no readahead and reads each block 16 times (15 of them from the cache). Its
-disk reads, from `/proc/<pid>/io` (5 runs): broken 7.0 to 7.9 MiB/s (worst 5 s 8.3), fixed 8.0 (worst 8.2). The
-database adds 4.3 to 5.4 MiB/s when broken, so the total is at most 14.7 over any 5 s.
-The solution's t2 step also reads the database's file back at 4 MiB/s: the total then peaks at 15.5 MiB/s (one run).
+The backup streams 8 MiB a second with no readahead and reads each block 16 times. It reads a block again only while
+the whole block is still in the page cache (`mincore`), so a reclaimed block costs no second disk read. Before this, one
+amd64 fixed run read up to 132 MiB/s from disk.
+
+| Disk reads, MiB/s per 5 s | amd64 | arm64 |
+|---|---|---|
+| Backup, fixed (CI) | 7.7/8.1/8.3 | 7.9/8.0/8.3 |
+
+With `mincore`, one arm64 colima-mira run (`/proc/<pid>/io`): at most 7.9 MiB/s in any 5 s broken, 8.2 over 15 minutes fixed.
+In the cascade the database and the backup together read up to 21.1 MiB/s from disk.
 
 ### t3-victim
 
@@ -105,10 +119,16 @@ At least 90 % good over the last 300 one-second verdicts of the running monitor,
 The check does not trust a file: the monitor keeps its last 300 verdicts in its own command line (it re-execs itself
 once a second), and the check also wants it running (state `R` or `S`, going to sleep again within 1.2 s). Seconds in
 which the monitor was stopped count as bad. `/run/m8/slo` is for people to read. Rewriting it, at 20 Hz or with the
-monitor stopped, changes nothing, and a second monitor handed 300 good verdicts drops them. Not caught: a root user
-who writes their own program to pose as the monitor.
+monitor stopped, changes nothing, and a second monitor handed 300 good verdicts drops them.
 
-Full fix: 100 in all 5 runs, and 100 for the first 300 samples after the last fix. Every partial fix is 0 by
+Not caught: a root user who writes their own program to pose as the monitor, or who uses the shipped one. A root shell
+can kill the monitor, open `/run/m8/slo.lock` on fd 9 and lock it, wait 300 s, then `exec` `/opt/lab/m8-slo.sh` with
+300 forged good verdicts: `exec` keeps the process's start time, so the age test passes. Comparing that start time with
+`/run/mira/ready` would not help: root can change the file's time, and a learner who restarts a dead monitor would fail.
+
+Full fix, CI: good % is 93 at the end of the solution (the window still holds seconds from before the fix), 99 to 100
+from 300 s later, and 100 from 600 s later. The cascade read 0 in every sample, and t1 with t3 read 0 in all 15
+windows on each architecture. Every partial fix is 0 by
 construction, because at least one of `cache`, `victim` or `uncapped` is there every second:
 
 | Fixes applied | Good % | Reasons seen (seconds out of the window) |

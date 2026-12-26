@@ -42,7 +42,7 @@ checks:
     node: node
     cmd: sh /opt/lab/check-stall.sh
     expect:
-      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 4}
+      number: {regex: '^stall_ms_per_s=([0-9.]+)', op: "<=", value: 2}
     hints:
       - "`cat /sys/fs/cgroup/svc/*/memory.pressure`: who stalls? Then `memory.stat` file vs anon per child."
       - "Either cap the group that streams through the cache, or protect the db's working set with `memory.low`."
@@ -95,30 +95,39 @@ solution:
     cmd: |-
       a=/sys/fs/cgroup/svc/api
       echo 192M > $a/memory.high; echo 200M > $a/memory.max
-      for i in $(seq 1 15); do sh /opt/lab/check-leak.sh 2>/dev/null | grep -qx leak_ok=1 && break; sleep 1; done
-      sh /opt/lab/check-leak.sh | grep -qx leak_ok=1 ||
-        { cat $a/memory.current $a/memory.events /run/m4/api.stats; tail -n 5 /var/log/m3/run.log; false; }
+      # by wall time: one check can take 20 s, and the diagnosis must print before the step's timeout
+      end=$(($(date +%s) + 25))
+      while :; do
+        v=$(sh /opt/lab/check-leak.sh 2>&1)
+        [ "${v##*=}" = 1 ] && break
+        [ "$(date +%s)" -lt "$end" ] || break
+        sleep 1
+      done
+      [ "${v##*=}" = 1 ] ||
+        { echo "$v"; cat $a/memory.current $a/memory.events /run/m4/api.stats; tail -n 5 /var/log/m3/run.log; false; }
   - task: t2
     node: node
     timeout: 180s
     cmd: |-
       b=/sys/fs/cgroup/svc/backup
       echo 64M > $b/memory.max
-      end=$(($(date +%s) + 150)); v=
+      end=$(($(date +%s) + 150))
       # read the database's file back in from its own cgroup, at 4 MiB/s (the backup reads 8, the database some)
       sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
         i=0
-        while [ "$i" -lt 288 ]; do
+        while [ "$i" -lt 288 ] && [ "$(date +%s)" -lt "$1" ]; do
           dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=4 status=none
           i=$((i + 4))
           sleep 1
-        done'
+        done' sh $((end - 20))
       while [ "$(date +%s)" -lt "$end" ]; do
         v=$(sh /opt/lab/check-stall.sh 2>/dev/null)
-        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 3)}' && break
+        awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 2)}' && break
         sleep 1
       done
-      awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 4)}' ||
+      # once more, whatever happened above: the verdict and its reason
+      v=$(sh /opt/lab/check-stall.sh 2>&1)
+      awk -v v="${v##*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 2)}' ||
         { echo "$v"; grep -H . /sys/fs/cgroup/svc/*/memory.current /sys/fs/cgroup/svc/*/memory.max /sys/fs/cgroup/svc/*/memory.pressure; false; }
   - task: t3
     node: node
@@ -126,23 +135,27 @@ solution:
     cmd: |-
       c=/etc/m3/services.conf
       sed -i -E 's/^([[:space:]]*m5-db[[:space:]]+)[+-]?[0-9]+/\1-1000/; s/^([[:space:]]*m4-api[[:space:]]+)[+-]?[0-9]+/\10/' $c
-      ok=
-      for i in $(seq 1 20); do
+      end=$(($(date +%s) + 25))
+      while :; do
         for p in $(pgrep -x m5-db); do echo -1000 > /proc/$p/oom_score_adj; done
         for p in $(pgrep -x m4-api); do echo 0 > /proc/$p/oom_score_adj; done
-        ok=$(sh /opt/lab/check-victim.sh 2>/dev/null); [ "$ok" = victim_ok=1 ] && break
+        v=$(sh /opt/lab/check-victim.sh 2>&1)
+        [ "${v##*=}" = 1 ] && break
+        [ "$(date +%s)" -lt "$end" ] || break
         sleep 1
       done
-      [ "$ok" = victim_ok=1 ] || { sh /opt/lab/check-victim.sh 2>&1; cat $c; false; }
+      [ "${v##*=}" = 1 ] || { echo "$v"; cat $c; false; }
   - task: t4
     node: node
     timeout: 600s
     cmd: |-
+      # one wall-time bound for the whole step, well inside its timeout
+      end=$(($(date +%s) + 540))
       p=$(pgrep -o -x m4-api)
       for i in $(seq 1 10); do [ -n "$p" ] && break; sleep 1; p=$(pgrep -o -x m4-api); done
       rate=$(tr '\0' '\n' < /proc/$p/environ | sed -n 's/^LEAK_MB_MIN=//p')
       printf 'leak=m4-api\nevictor=m8-backup\nvictim=m5-db\nleak_rate_mb_min=%s\n' "$rate" > /root/results/m8-report.txt
-      end=$(($(date +%s) + 560)); v=
+      v=
       while [ "$(date +%s)" -lt "$end" ]; do
         v=$(sh /opt/lab/check-slo.sh 2>/dev/null)
         awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9]+$/ && v + 0 >= 92)}' &&

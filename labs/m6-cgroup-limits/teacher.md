@@ -17,6 +17,9 @@
   Ask the learner to run the command and paste the output.
 - Containers see the VM-wide `/proc/meminfo` (also `free`, `vmstat`, `/proc/pressure`). For the node or a
   service, read its cgroup: `/sys/fs/cgroup/.../memory.*`.
+- `query_metrics` (PromQL, only with `lab start` telemetry): `mira_host_memory_bytes{field="MemAvailable"}`
+  (fields from `/proc/meminfo`), `rate(mira_host_pressure_seconds_total{resource="memory",kind="full"}[1m])`,
+  `mira_cgroup_memory_bytes` and `mira_cgroup_pressure_seconds_total` (per `container`; whole nodes, not their sub-cgroups).
 <!-- session-rules:end -->
 
 ## Learning goals
