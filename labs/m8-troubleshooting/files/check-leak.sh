@@ -9,8 +9,7 @@ held() {
 	for p in $(pgrep -x m4-api); do
 		c=$(cgof "$p")
 		[ -n "$c" ] || continue
-		l=$(lim "$c")
-		[ -n "$l" ] && [ "$l" -le 268435456 ] && [ "$l" -ge 33554432 ] || {
+		api_capped "$c" || {
 			echo "pid $p in $c needs a limit between 32 and 256 MiB at or below /svc/api" >&2
 			return 1
 		}
