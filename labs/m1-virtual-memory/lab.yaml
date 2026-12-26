@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m1-virtual-memory
+course: memory
+module: M1
+title: Virtual memory and maps
+summary: Read a live process's address space from /proc, then tell reserved memory from resident and shared memory.
+topology: m1-virtual-memory.clab.yml
+ready:
+  timeout: 120s
+  probes:
+    - node: node
+      cmd: 'test -f /run/mira/ready && grep -qx ready /run/m1/state && pgrep -x m1-peer >/dev/null'
+tasks:
+  - id: t1
+    title: Map the regions
+  - id: t2
+    title: Resident versus virtual
+checks:
+  - id: t1-maps
+    task: t1
+    desc: the saved heap, table and big ranges match the live map of m1-mapper
+    node: node
+    cmd: sh /opt/lab/check-maps.sh
+    expect:
+      number: {regex: '^maps_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - |-
+        `pgrep -x m1-mapper`, then read `/proc/<pid>/maps`: one line per region, `start-end` first, the backing file
+        last.
+      - |-
+        The heap line ends `[heap]`; the table line ends with the file name; the big region has no name and the largest
+        end − start of the `rw-p` lines without one. Write the three `key=start-end` lines to /root/results/m1-maps.txt.
+  - id: t2-rss
+    task: t2
+    desc: the saved sizes match the live smaps of the big and shared regions
+    node: node
+    cmd: sh /opt/lab/check-rss.sh
+    expect:
+      number: {regex: '^rss_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "`/proc/<pid>/smaps` repeats every maps line with Size, Rss and Pss under it."
+      - |-
+        Find the blocks for the big region and for the 16 MiB `rw-s` region; copy their Size, Rss and Pss values (kB)
+        into the four keys of /root/results/m1-rss.txt.
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      p=$(pgrep -o -x m1-mapper); m=/proc/$p/maps; f=/root/results/m1-maps.txt
+      heap=$(awk '$6 == "[heap]" {print $1; exit}' $m)
+      table=$(awk '$6 ~ /\/table\.dat$/ {print $1; exit}' $m)
+      big=$(awk 'NF == 5 && $2 == "rw-p" {print $1}' $m | while IFS=- read -r s e; do echo "$((0x$e - 0x$s)) $s-$e"; done | sort -rn | awk 'NR == 1 {print $2}')
+      printf 'heap=%s\ntable=%s\nbig=%s\n' "$heap" "$table" "$big" > $f
+      [ -n "$heap" ] && [ -n "$table" ] && [ -n "$big" ] || { echo "pid=$p"; cat $f $m; false; }
+  - task: t2
+    node: node
+    timeout: 30s
+    cmd: |-
+      p=$(pgrep -o -x m1-mapper); m=/proc/$p/maps; f=/root/results/m1-rss.txt
+      big=$(awk 'NF == 5 && $2 == "rw-p" {print $1}' $m | while IFS=- read -r s e; do echo "$((0x$e - 0x$s)) $s-$e"; done | sort -rn | awk 'NR == 1 {print $2}')
+      shared=$(awk '$2 == "rw-s" && $6 == "/dev/zero" {print $1; exit}' $m)
+      awk -v big="${big%-*}" -v shared="${shared%-*}" '
+        $1 ~ /^[0-9a-f]+-[0-9a-f]+$/ {split($1, a, "-"); r = a[1] == big ? "b" : a[1] == shared ? "s" : ""; next}
+        r != "" && ($1 == "Size:" || $1 == "Rss:" || $1 == "Pss:") {v[r $1] = $2}
+        END {printf "big_size_kb=%s\nbig_rss_kb=%s\nshared_rss_kb=%s\nshared_pss_kb=%s\n", v["bSize:"], v["bRss:"], v["sRss:"], v["sPss:"]}' /proc/$p/smaps > $f
+      [ "$(grep -cE '=[0-9]+$' $f)" -eq 4 ] || { echo "pid=$p big=$big shared=$shared"; cat $f $m; false; }

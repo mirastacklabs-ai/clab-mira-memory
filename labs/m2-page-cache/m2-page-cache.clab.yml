@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# M2: one node with a small service, a nightly backup and a memory alert. They start in files/start.sh (spoilers).
+name: m2-page-cache
+topology:
+  defaults:
+    kind: linux
+  nodes:
+    node:
+      kind: linux
+      image: ghcr.io/mirastacklabs-ai/mira-memory-node:0.1.0
+      image-pull-policy: IfNotPresent
+      memory: 1Gb
+      binds:
+        - files:/opt/lab:ro
+      exec:
+        - sh /opt/lab/start.sh

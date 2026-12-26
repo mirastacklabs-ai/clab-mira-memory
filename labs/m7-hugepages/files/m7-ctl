@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# m7-ctl start|stop|restart|status: run m7-db in the db cgroup, pinned to one CPU.
+set -eu
+pidfile=/run/m7/db.pid
+
+running() {
+	pid=$(cat "$pidfile" 2>/dev/null) && [ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = m7-db ] &&
+		[ "$(awk '$1 == "State:" {print $2}' "/proc/$pid/status" 2>/dev/null)" != Z ]
+}
+
+start() {
+	if running; then
+		echo "m7-db already running (pid $pid)"
+		return 0
+	fi
+	cpu=5
+	n=$(nproc)
+	if [ "$n" -lt 8 ]; then cpu=$((n - 2)); fi
+	[ "$cpu" -ge 0 ] || cpu=0
+	rm -f "$pidfile" /run/m7/stats
+	# shellcheck disable=SC2016
+	setsid -f sh -c 'echo $$ >/sys/fs/cgroup/db/cgroup.procs && exec taskset -c "$1" m7-db' m7 "$cpu" \
+		</dev/null >>/var/log/m7-db.log 2>&1
+	i=0
+	while [ "$i" -lt 50 ]; do
+		if running && [ -s /run/m7/stats ]; then
+			echo "m7-db started (pid $pid)"
+			return 0
+		fi
+		i=$((i + 1))
+		sleep 0.2
+	done
+	echo "m7-db did not start:"
+	tail -n 5 /var/log/m7-db.log
+	return 1
+}
+
+stop() {
+	pkill -x m7-db 2>/dev/null || true
+	i=0
+	while pgrep -x -r R,S,D,T m7-db >/dev/null; do
+		pkill -CONT -x m7-db 2>/dev/null || true
+		i=$((i + 1))
+		[ "$i" -lt 50 ] || { echo "m7-db did not stop"; return 1; }
+		sleep 0.1
+	done
+	rm -f "$pidfile"
+}
+
+case "${1:-}" in
+start) start ;;
+stop) stop ;;
+restart) stop && start ;;
+status)
+	if running; then
+		echo "running (pid $pid): $(cat /run/m7/stats 2>/dev/null)"
+	else
+		echo stopped
+		exit 1
+	fi
+	;;
+*)
+	echo "usage: m7-ctl start|stop|restart|status" >&2
+	exit 2
+	;;
+esac

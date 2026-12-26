@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m6-cgroup-limits
+course: memory
+module: M6
+title: cgroup v2 memory limits
+summary: A service keeps restarting inside its cgroup. Measure what a job needs, then set memory.max and memory.high.
+topology: m6-cgroup-limits.clab.yml
+ready:
+  timeout: 120s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready &&
+        awk '$1 == "oom_kill" && $2 >= 2 {f=1} END {exit !f}' /sys/fs/cgroup/app/memory.events
+tasks:
+  - id: t1
+    title: Measure the need
+  - id: t2
+    title: Fit the limit
+checks:
+  - id: t1-diag
+    task: t1
+    desc: the saved kill count and one job's peak match the app cgroup
+    node: node
+    cmd: sh /opt/lab/check-diag.sh
+    expect:
+      number: {regex: '^diag_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Count the kills in `memory.events`. The peak can't show above the limit that kills it."
+      - |-
+        Raise `memory.max` for a moment (for example to `512M`) and let one job finish: after raising the limit,
+        `memory.peak` shows the job's high-water mark.
+  - id: t2-nokill
+    task: t2
+    desc: no OOM kill in app during the last 60 seconds
+    node: node
+    cmd: sh /opt/lab/check-nokill.sh
+    expect:
+      number: {regex: '^kills_60s=([0-9]+)', op: "==", value: 0}
+    hints:
+      - "`memory.max` is a wall: touching past it kills. How much room does one job need, plus the program?"
+      - "Set `memory.max` a little above the peak you measured, then watch `oom_kill` stop rising for a minute."
+  - id: t2-jobs
+    task: t2
+    desc: at least 6 jobs completed during the last 60 seconds
+    node: node
+    cmd: sh /opt/lab/check-jobs.sh
+    expect:
+      number: {regex: '^jobs_60s=([0-9]+)', op: ">=", value: 6}
+    hints:
+      - "A service that never finishes a job isn't fixed."
+      - "Jobs complete only when the limit fits; `cat /run/m6/jobs` twice."
+  - id: t2-limits
+    task: t2
+    desc: memory.max and memory.high of app fit one job with headroom
+    node: node
+    cmd: sh /opt/lab/check-limits.sh
+    expect:
+      number: {regex: '^limits_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "`memory.high` is the brake before the wall."
+      - "Measure the gap between the peak and the wall; the brake goes inside it."
+solution:
+  - task: t1
+    node: node
+    timeout: 60s
+    cmd: |-
+      cg=/sys/fs/cgroup/app
+      count() { sed -n 's/^jobs=\([0-9]*\) .*/\1/p' /run/m6/jobs; }
+      echo 512M >$cg/memory.max
+      n0=$(count); n0=${n0:-0}; n=$n0
+      for i in $(seq 1 45); do n=$(count); [ "${n:-0}" -gt "$n0" ] && break; sleep 1; done
+      peak=$((($(cat $cg/memory.peak) + 524288) / 1048576))
+      kills=$(awk '$1 == "oom_kill" {print $2}' $cg/memory.events)
+      printf 'oom_kills=%s\npeak_mb=%s\n' "$kills" "$peak" >/root/results/m6-diag.txt
+      [ "${n:-0}" -gt "$n0" ] || { echo "no job finished: jobs=$n peak_mb=$peak"; tail -5 /var/log/m6/run.log; false; }
+  - task: t2
+    node: node
+    timeout: 150s
+    cmd: |-
+      cg=/sys/fs/cgroup/app
+      job=$(cat /run/m6/job_mb)
+      echo $((job + 64))M >$cg/memory.max
+      echo $((job + 24))M >$cg/memory.high
+      end=$(($(date +%s) + 120))
+      while [ "$(date +%s)" -lt "$end" ]; do
+        k=$(sh /opt/lab/check-nokill.sh 2>/dev/null); j=$(sh /opt/lab/check-jobs.sh 2>/dev/null)
+        n=${j#jobs_60s=}
+        if [ "$k" = kills_60s=0 ] && [ "$n" != NA ] && [ "$n" -ge 6 ]; then exit 0; fi
+        sleep 3
+      done
+      echo "$k $j max=$(cat $cg/memory.max) high=$(cat $cg/memory.high)"; tail -5 /run/m6/mon.log; false

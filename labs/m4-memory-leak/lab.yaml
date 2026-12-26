@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+id: m4-memory-leak
+course: memory
+module: M4
+title: Memory leak
+summary: Tell a leak from a big process by measuring growth over time, then contain it with a cgroup limit.
+topology: m4-memory-leak.clab.yml
+ready:
+  timeout: 120s
+  probes:
+    - node: node
+      cmd: >-
+        test -f /run/mira/ready && kill -0 "$(cat /run/m4/worker.pid)" && p=$(pgrep -o -x m4-api)
+        && a=$(awk '/^VmRSS:/ {print $2}' /proc/$p/status) && sleep 2
+        && b=$(awk '/^VmRSS:/ {print $2}' /proc/$p/status) && test "$b" -gt "$a"
+tasks:
+  - id: t1
+    title: Find the leak
+  - id: t2
+    title: Contain it
+checks:
+  - id: t1-leak
+    task: t1
+    desc: the saved pid and growth rate match the live leaking process
+    node: node
+    cmd: sh /opt/lab/check-leak.sh
+    expect:
+      number: {regex: '^leak_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "The biggest process is not always the one that grows. Read `ps -o pid,rss,comm` twice, a minute apart."
+      - |-
+        Measure before you contain it, or just after a restart. Take two VmRSS readings of the grower `t` seconds apart;
+        MiB per minute is the difference × 60 / t / 1024.
+  - id: t2-limit
+    task: t2
+    desc: the leaking service is held under 256 MiB by its own cgroup and still serves requests
+    node: node
+    cmd: sh /opt/lab/check-limit.sh
+    expect:
+      number: {regex: '^limit_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "The api has its own cgroup: `cat /proc/<pid>/cgroup`. What does `memory.max` say there?"
+      - |-
+        Write a byte value (or `200M`) to that cgroup's `memory.high`, `memory.max`, or both; keep it between 64 and 256 MiB.
+  - id: t2-worker
+    task: t2
+    desc: the worker service is left as it was
+    node: node
+    cmd: sh /opt/lab/check-worker.sh
+    expect:
+      number: {regex: '^worker_ok=([0-9]+)', op: "==", value: 1}
+    hints:
+      - "Killing or moving the worker is collateral damage."
+      - "Leave `app/worker` and its process as they are."
+solution:
+  - task: t1
+    node: node
+    timeout: 30s
+    cmd: |-
+      p=$(pgrep -o -x m4-api); f=/root/results/m4-leak.txt; c=/sys/fs/cgroup$(cut -d: -f3 /proc/$p/cgroup)
+      rss() { awk '$1 == "VmRSS:" {print $2}' /proc/$p/status; }
+      a=$(rss); s=$(awk '{print $1}' /proc/uptime); sleep 10; b=$(rss); e=$(awk '{print $1}' /proc/uptime)
+      r=$(awk -v a="$a" -v b="$b" -v s="$s" -v e="$e" 'BEGIN {printf "%.1f", (b - a) / 1024 * 60 / (e - s)}')
+      cur=$(cat $c/memory.current)
+      for l in $(cat $c/memory.high $c/memory.max); do
+        [ "$l" != max ] && [ $((cur * 10)) -ge $((l * 9)) ] && r=$(tr '\0' '\n' </proc/$p/environ | sed -n 's/^LEAK_MB_MIN=//p')
+      done
+      printf 'pid=%s\nrate_mb_min=%s\n' "$p" "$r" > $f
+      [ -n "$b" ] && awk -v r="$r" 'BEGIN {exit !(r > 0)}' || { echo "pid=$p rss_before=$a rss_after=$b rate=$r"; false; }
+  - task: t2
+    node: node
+    timeout: 60s
+    cmd: |-
+      c=/sys/fs/cgroup/app/api
+      echo 200M > $c/memory.max && echo 192M > $c/memory.high || { echo "cannot write the limits in $c"; false; }
+      req() { sed -n 's/^requests=\([0-9]*\) .*/\1/p' /run/m4/api.stats; }
+      ok=; for i in $(seq 1 30); do
+        p=$(pgrep -o -x m4-api); a=$(req); sleep 1; b=$(req)
+        [ -n "$p" ] && [ "$p" = "$(pgrep -o -x m4-api)" ] && [ "${b:-0}" -gt "${a:-0}" ] && { ok=1; break; }
+      done
+      [ -n "$ok" ] || { echo "pid=$p requests=$a/$b current=$(cat $c/memory.current)"; cat $c/memory.events; false; }

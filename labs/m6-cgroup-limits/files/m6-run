@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Supervisor: run m6-worker and start it again after it exits: 3 s after a
+# signal 9 exit (10 s from the 20th in a row with no job done), 1 s otherwise.
+jobs_done() {
+	sed -n 's/^jobs=\([0-9]*\) .*/\1/p' /run/m6/jobs 2>/dev/null
+}
+
+row=0
+while :; do
+	before=$(jobs_done)
+	sh -c 'echo 0 >/proc/self/oom_score_adj; exec m6-worker'
+	rc=$?
+	wait_s=1
+	if [ "$rc" -eq 137 ]; then
+		[ "$(jobs_done)" = "$before" ] || row=0
+		row=$((row + 1))
+		wait_s=3
+		[ "$row" -lt 20 ] || wait_s=10
+	else
+		row=0
+	fi
+	echo "$(date +%s) m6-worker exited with status $rc, restarting in $wait_s s"
+	sleep "$wait_s"
+done

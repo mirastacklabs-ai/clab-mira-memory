@@ -1,0 +1,316 @@
+{
+  "uid": "memory-overview",
+  "title": "Memory overview (whole VM)",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "What you are looking at",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "These graphs show the **whole VM**, not one lab node. Containers share one kernel: `/proc/meminfo`, `free` and `/proc/pressure/memory` inside a node report these same VM-wide numbers. For what a node itself is charged, open the **Memory by cgroup** dashboard."
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Free is not available: what the VM could still hand out",
+      "description": "MemAvailable counts cache the kernel can give back.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mira-vm"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"MemTotal\"}",
+          "legendFormat": "MemTotal"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"MemFree\"}",
+          "legendFormat": "MemFree"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"MemAvailable\"}",
+          "legendFormat": "MemAvailable"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Page cache and dirty pages: file data held in RAM",
+      "description": "Dirty pages must be written back before they can be dropped.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mira-vm"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"Cached\"}",
+          "legendFormat": "Cached"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"Dirty\"}",
+          "legendFormat": "Dirty"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Memory stalls: share of time tasks waited for memory",
+      "description": "some: at least one task stalled. full: all non-idle tasks stalled.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mira-vm"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "rate(mira_host_pressure_seconds_total{resource=\"memory\",kind=\"some\"}[15s])",
+          "legendFormat": "some"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "rate(mira_host_pressure_seconds_total{resource=\"memory\",kind=\"full\"}[15s])",
+          "legendFormat": "full"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Swap: total and free (0 means the VM has no swap)",
+      "description": "Without swap, anonymous memory cannot be evicted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mira-vm"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"SwapTotal\"}",
+          "legendFormat": "SwapTotal"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "mira_host_memory_bytes{field=\"SwapFree\"}",
+          "legendFormat": "SwapFree"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Disk traffic: refaults and write-back show up here",
+      "description": "All disks of the VM, shared with everything on it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mira-vm"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "sum(rate(mira_host_disk_read_bytes_total{device!~\"(loop|ram|nbd|zram).*\"}[15s]))",
+          "legendFormat": "read"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mira-vm"
+          },
+          "expr": "sum(rate(mira_host_disk_written_bytes_total{device!~\"(loop|ram|nbd|zram).*\"}[15s]))",
+          "legendFormat": "written"
+        }
+      ]
+    }
+  ]
+}

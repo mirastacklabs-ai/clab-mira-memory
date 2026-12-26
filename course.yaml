@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+id: memory
+title: Linux Memory
+version: 0.1.0
+core: ">=0.3.0"
+requires: [compute]
+teacher: teacher/instructions.md
+# What the tutor's `show` may run; core's registry limits each command to read-only forms. "cat /proc/*" also
+# admits the cgroup files the registry lists (memory.current, memory.max, memory.events, memory.pressure, ...).
+show_allowlist:
+  - free
+  - vmstat
+  - ps
+  - pidstat
+  - top
+  - cat /proc/*
+# Lab panel dashboards. The panel frames the first one by file name.
+telemetry: {exporters: [host], dashboards: dashboards/}
