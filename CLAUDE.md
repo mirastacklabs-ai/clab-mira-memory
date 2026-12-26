@@ -40,15 +40,17 @@ Lab briefs: `docs/plans/labs/mN.md`. Instructor kit: `teacher/`. Template course
 - `make lint` runs all checks; `make dev-mira` downloads core v0.3.0 into `.dev/mira` (checksum verified).
 - After every lab edit: `.dev/mira course add ./`, or verify tests the old installed copy.
 - `MIRA_LAB_HOME` must be under `$HOME` (Colima mounts only `$HOME`); use `.dev/home`, never `~/.mira` or `~/.mira-lab`.
-- Verify: `.dev/mira lab verify <lab-id> --course memory --context colima-mira --verbose`; `--all` for the gate.
+- Verify: `.dev/mira lab verify <lab-id> --course memory --context colima-mira-memory --verbose`; `--all` for the gate.
 - CI: lint, then the image on amd64 and arm64, then a replay of every lab on ubuntu-24.04 and ubuntu-24.04-arm.
 - `lab verify` names its containers `mira-verify-*` (`lab start` uses `clab-mira-memory-<lab>-node`) and hides
   solution stdout when the lab passes. CI steps run under `bash -e`: samplers need `set +e`.
 
-## Shared lab VM (colima-mira)
+## Lab VM (colima-mira-memory)
 
-- Shared with other course sessions: at most 2 memory labs running at once (`.dev/vm-slot` lock), never modify,
-  start or stop any Colima profile, never touch other sessions' containers.
+- Memory's own VM since 26 Dec (owner's call): profile `mira-memory`, 8 CPUs (m8 pins CPU 7), 6 GiB, no swap, stock
+  Colima kernel 6.8, which is what `mira vm up` gives learners. At most 2 labs at once (`.dev/vm-slot`). Never modify, start or stop
+  another Colima profile, and leave `colima-mira` (now network's) alone. `colima start` switches the global docker
+  context: set it back afterwards. Stop the VM (`colima stop mira-memory`) when no memory work is running.
 
 ## Workflow
 
