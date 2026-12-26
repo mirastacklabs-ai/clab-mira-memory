@@ -4,8 +4,8 @@
 
 DOCKER      ?= docker --context colima
 # Where labs run; the node image must be there.
-LAB_DOCKER  ?= docker --context colima-mira
-LAB_CONTEXT ?= colima-mira
+LAB_DOCKER  ?= docker --context colima-mira-memory
+LAB_CONTEXT ?= colima-mira-memory
 # core's home for validate and verify. Not MIRA_LAB_HOME on purpose: the real ~/.mira-lab is never used.
 LAB_HOME    ?= $(CURDIR)/.dev/home
 
