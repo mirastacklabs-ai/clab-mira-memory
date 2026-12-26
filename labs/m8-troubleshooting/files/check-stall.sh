@@ -10,10 +10,8 @@ if ! pid=$(svcpid m5-db) || ! runnable "$pid" || [ "$(cgof "$pid")" != /svc/db ]
 	exit 0
 fi
 # one of the two remedies is in place
-atmost() { v=$(cat "$cg/svc/$1" 2>/dev/null); case "$v" in '' | *[!0-9]*) return 1 ;; esac; [ "$v" -le "$2" ]; }
-atleast() { v=$(cat "$cg/svc/$1" 2>/dev/null); [ "$v" = max ] && return 0; [ "${v:-0}" -ge "$2" ]; }
-if ! atmost backup/memory.max 100663296 && ! atmost backup/memory.high 100663296 &&
-	! atleast db/memory.low 335544320 && ! atleast db/memory.min 335544320; then
+b=$(svcpid m8-backup) && b=$(cgof "$b") || b=
+if ! remedy "$b"; then
 	echo "neither the backup's cache is capped nor the database's working set protected" >&2
 	printf 'stall_ms_per_s=NA'
 	exit 0

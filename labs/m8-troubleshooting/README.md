@@ -26,15 +26,17 @@ Trouble builds up slowly: the first out-of-memory kill in `svc` comes about 6 to
 
 ## The service level (SLO)
 
-A monitor writes one line a second to `/run/m8/slo`: `<unix time> <good 0|1> <reasons>`. A second is good when it
-has no reason:
+A monitor writes one line a second to `/run/m8/slo`: `<unix time> <good 0|1> <reasons>` (follow it with
+`tail -F /run/m8/slo`; the file is replaced each second). The checks read the running monitor itself, not this file.
+A second is good when it has no reason:
 
 | Reason | Meaning |
 |---|---|
 | `restart` | the database process is not the one of the second before |
 | `stale` | the database's stats (`/run/m5/stats`) are more than 5 s old |
 | `slow` | the database did fewer than 1600 reads in the last second |
-| `stall` | the database's cgroup stalled on memory for more than 10 ms, or read more than 100 pages of its file back, in the last second |
+| `stall` | the database's cgroup stalled on memory for more than 10 ms in the last second, or read more than 100 pages of its file back a second over the last two |
+| `cache` | nothing stops the backup evicting the database: neither the backup is capped nor the database protected |
 | `victim` | the OOM killer's preference is wrong, running or in the conf |
 | `uncapped` | the API has no memory limit of at most 256 MiB on its own cgroup |
 | `layout` | a service is outside its cgroup, `svc` lost its limit, or the database no longer does its whole job |

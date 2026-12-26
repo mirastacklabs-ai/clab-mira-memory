@@ -85,6 +85,31 @@ api_capped() {
 	[ -n "$l" ] && [ "$l" -le 268435456 ]
 }
 
+# true when file $1 holds a number of at most $2 bytes
+atmost() {
+	v=$(cat "$1" 2>/dev/null)
+	case "$v" in '' | *[!0-9]*) return 1 ;; esac
+	[ "$v" -le "$2" ]
+}
+
+# one of the two stall remedies is in place: the backup is capped at 96 MiB, anywhere from its cgroup $1 up to
+# /svc/backup, or the database's working set of 320 MiB is protected
+remedy() {
+	d=${1:-/svc/backup}
+	while :; do
+		case "$d" in /svc/backup | /svc/backup/*) ;; *) break ;; esac
+		atmost "$cg$d/memory.max" 100663296 && return 0
+		atmost "$cg$d/memory.high" 100663296 && return 0
+		d=${d%/*}
+	done
+	for f in memory.low memory.min; do
+		v=$(cat "$cg/svc/db/$f" 2>/dev/null)
+		[ "$v" = max ] && return 0
+		[ "${v:-0}" -ge 335544320 ] && return 0
+	done
+	return 1
+}
+
 # value of key $1 in the file $2 of key=value lines; keys and values are case-insensitive
 getkey() {
 	awk -F= -v k="$1" '{ key = tolower($1); gsub(/[ \t\r]/, "", key); gsub(/[ \t\r]/, "", $2) }
