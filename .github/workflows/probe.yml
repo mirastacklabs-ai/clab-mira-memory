@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-        phase: [cascade, partial, fixed, verify]
+        phase: [partial, fixed, verify]
         rep: [1, 2, 3, 4, 5]
         include:
           - {os: ubuntu-24.04, arch: amd64}

@@ -143,6 +143,7 @@ fixed)
 	mira solution --apply --yes || { echo "FAIL: solution"; docker exec "$node" tail -n 20 /run/m8/slo; exit 1; }
 	from=$(date +%s)
 	say "$arch fixed: solution done $(age) s after the API start"
+	record from_epoch "$from"
 	rates solution_ "$api_start"
 	slo good_pct_at_end
 	for i in 1 2; do
