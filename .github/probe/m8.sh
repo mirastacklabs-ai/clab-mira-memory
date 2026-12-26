@@ -12,6 +12,10 @@ raw=$out/samples.tsv
 : >"$raw"
 say() { echo "$*" | tee -a "$out/summary.md"; }
 finish() { cat "$out/summary.md" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; }
+record() { # <check> <value> [note]
+	printf '%s\t%s\t%s\n' "$phase" "$1" "${2:-EMPTY}" >>"$raw"
+	echo "$phase $1 = ${2:-EMPTY} ${3:-}"
+}
 
 if [ "$phase" = verify ]; then
 	t0=$(date +%s)
@@ -19,6 +23,8 @@ if [ "$phase" = verify ]; then
 	rc=${PIPESTATUS[0]}
 	res=PASS
 	[ "$rc" = 0 ] || res=FAIL
+	record verify_result "$res"
+	record verify_s "$(($(date +%s) - t0))"
 	say "$arch verify: $res rc=$rc duration_s=$(($(date +%s) - t0))"
 	finish
 	exit "$rc"
@@ -32,22 +38,20 @@ mira start "memory/$lab" --no-telemetry || { echo "FAIL: lab start"; docker ps -
 node=$(docker ps --format '{{.Names}}' | grep -- "$lab.*-node$" | head -n1)
 [ -n "$node" ] || { echo "FAIL: no node container"; docker ps -a; exit 1; }
 
-# per-second recorder: epoch, db stall ms/s, db refaults/s, svc's own oom count
+# per-second recorder: ns, svc's own oom count, backup pid and disk bytes read, db pid and disk bytes read
 docker exec -d "$node" sh -c '
-	d=/sys/fs/cgroup/svc; lt= lr= ln=
+	io() { awk "\$1 == \"read_bytes:\" { print \$2 }" /proc/$1/io 2>/dev/null; }
 	while :; do
-		t=$(awk "\$1 == \"some\" { sub(/^total=/, \"\", \$5); print \$5 }" $d/db/memory.pressure)
-		r=$(awk "\$1 == \"workingset_refault_file\" { print \$2 }" $d/db/memory.stat)
-		o=$(awk "\$1 == \"oom\" { print \$2 }" $d/memory.events.local)
-		n=$(date +%s%N)
-		[ -z "$lt" ] || awk -v dt=$((t - lt)) -v dr=$((r - lr)) -v dn=$((n - ln)) -v o="$o" -v e="$(date +%s)" \
-			"BEGIN { printf \"%d %.2f %.1f %d\\n\", e, dt / 1000 / (dn / 1e9), dr / (dn / 1e9), o }" >>/root/probe-rec
-		lt=$t lr=$r ln=$n
+		b=$(pgrep -o -x m8-backup); d=$(pgrep -o -x m5-db)
+		bb=$(io ${b:-0}); db=$(io ${d:-0})
+		o=$(awk "\$1 == \"oom\" { print \$2 }" /sys/fs/cgroup/svc/memory.events.local)
+		echo "$(date +%s%N) ${o:-0} ${b:-0} ${bb:-0} ${d:-0} ${db:-0}" >>/root/probe-rec
 		sleep 1
 	done'
 api_info=$(in_node 'p=$(pgrep -o -x m4-api); echo "$(($(date +%s) - $(ps -o etimes= -p $p))) $(tr "\0" "\n" </proc/$p/environ | sed -n "s/^LEAK_MB_MIN=//p")"')
 read -r api_start leak <<<"$api_info"
-say "$arch $phase: kernel=$(uname -r) nproc=$(nproc) swap_kib=$(awk '$1 == "SwapTotal:" {print $2}' /proc/meminfo) lru_gen=$(cat /sys/kernel/mm/lru_gen/enabled) leak_mb_min=$leak"
+age() { echo $(($(date +%s) - api_start)); }
+say "$arch $phase: kernel=$(uname -r) nproc=$(nproc) lru_gen=$(cat /sys/kernel/mm/lru_gen/enabled) leak_mb_min=$leak"
 
 solution_cmd() {
 	python3 -c 'import sys, yaml
@@ -55,73 +59,66 @@ d = yaml.safe_load(open(sys.argv[1]))
 print("\n".join(s["cmd"] for s in d["solution"] if s["task"] == sys.argv[2]))' "labs/$lab/lab.yaml" "$1"
 }
 
-record() { # <state> <check> <i> <value> [note]
-	printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-EMPTY}" >>"$raw"
-	echo "$1 $2 #$3 = ${4:-EMPTY} ${5:-} t=$(($(date +%s) - api_start))s"
+slo() { # <check name>
+	local v
+	v=$(docker exec "$node" sh /opt/lab/check-slo.sh 2>"$out/check.err")
+	record "$1" "${v#good_pct=}" "t=$(age)s $(tr '\n' ' ' <"$out/check.err")"
 }
 
-# 6 non-overlapping 300 s windows for t4-slo, and two stall samples at each
-windows() { # <state>
-	local i j v
-	for i in 1 2 3 4 5 6; do
-		[ "$i" = 1 ] || sleep 295
-		v=$(docker exec "$node" sh /opt/lab/check-slo.sh 2>"$out/check.err")
-		record "$1" t4-slo "$i" "${v#good_pct=}" "$(tr '\n' ' ' <"$out/check.err")"
-		for j in a b; do
-			v=$(docker exec "$node" sh /opt/lab/check-stall.sh 2>/dev/null)
-			record "$1" t2-stall-check "$i$j" "${v#stall_ms_per_s=}"
-			v=$(in_node 'CG=/sys/fs/cgroup/svc/db SECS=6 sh /opt/lab/check-psi.sh' 2>/dev/null)
-			record "$1" t2-stall-raw "$i$j" "${v#stall_ms_per_s=}"
-		done
-	done
+stall() { # raw 6 s window, and the check's own answer
+	local v rss
+	rss=$(in_node 'awk "\$1 == \"VmRSS:\" { print int(\$2 / 1024) }" /proc/$(pgrep -o -x m4-api)/status' 2>/dev/null)
+	v=$(in_node 'CG=/sys/fs/cgroup/svc/db SECS=6 sh /opt/lab/check-psi.sh' 2>/dev/null)
+	record t2_raw "${v#stall_ms_per_s=}" "api_rss_mb=$rss t=$(age)s"
+	[ "${rss:-0}" -lt 260 ] || record t2_raw_api260 "${v#stall_ms_per_s=}"
+	v=$(docker exec "$node" sh /opt/lab/check-stall.sh 2>/dev/null)
+	record t2_check "${v#stall_ms_per_s=}"
 }
 
-dist() { # <label> <from epoch>: min p50 p95 max of the per-second series
-	local col name
-	for col in 2 3; do
-		name=stall_ms_per_s
-		[ "$col" = 2 ] || name=refaults_per_s
-		awk -v f="$2" -v c="$col" '$1 >= f { print $c }' "$out/rec.tsv" | sort -g |
-			awk -v l="$arch $1 per-second $name" '{ v[NR] = $1 }
-				END { if (NR) printf "%s: min=%s p50=%s p95=%s max=%s n=%d\n", l, v[1], v[int((NR + 1) / 2)], v[int(NR * 0.95 + 0.999)], v[NR], NR }' |
-			tee -a "$out/summary.md"
-	done
-}
-
-range() { # <state> <check>
-	awk -F'\t' -v s="$1" -v c="$2" '$1 == s && $2 == c {
-		if ($4 !~ /^[0-9]+(\.[0-9]+)?$/) { bad++; next }
-		v = $4 + 0; if (!n || v < lo) lo = v; if (!n || v > hi) hi = v; n++ }
-		END { if (n) printf "%g / %g (n=%d)", lo, hi, n; else printf "-"; if (bad) printf " +%d NA", bad }' "$raw"
-}
-
-fetch() {
+# disk rates over non-overlapping 5 s windows, MiB/s, from epoch $1
+rates() { # <prefix> <from epoch>
 	docker exec "$node" cat /root/probe-rec >"$out/rec.tsv"
-	docker exec "$node" cat /var/log/m3/run.log >"$out/run.log" 2>/dev/null
-	docker exec "$node" cat /run/m8/slo >"$out/slo.txt" 2>/dev/null
+	awk -v from="$2" -v p="$1" -v ph="$phase" '
+		$1 / 1e9 < from { next }
+		!n || $3 != bp || $5 != dp { t = $1; bb = $4; db = $6; bp = $3; dp = $5; n = 1; next }
+		$1 - t >= 4.9e9 {
+			s = ($1 - t) / 1e9
+			b = ($4 - bb) / 1048576 / s; d = ($6 - db) / 1048576 / s
+			printf "%s\t%sbackup_mib_s\t%.2f\n%s\t%sdb_mib_s\t%.2f\n%s\t%stotal_mib_s\t%.2f\n", ph, p, b, ph, p, d, ph, p, b + d
+			t = $1; bb = $4; db = $6
+		}' "$out/rec.tsv" >>"$raw"
 }
+
+oom_seen() { in_node "awk '\$2 > 0 {f = 1} END {exit !f}' /root/probe-rec" 2>/dev/null; }
 
 first_oom() {
 	local e
-	e=$(awk '$4 > 0 { print $1; exit }' "$out/rec.tsv")
+	docker exec "$node" cat /root/probe-rec >"$out/rec.tsv"
+	e=$(awk '$2 > 0 { printf "%d", $1 / 1e9; exit }' "$out/rec.tsv")
 	if [ -n "$e" ]; then
-		say "$arch $phase first svc OOM kill: $((e - api_start)) s after the API start (leak $leak MiB/min)"
+		record first_oom_s "$((e - api_start))"
+		say "$arch $phase first svc OOM kill: $((e - api_start)) s after the API start"
 	else
-		say "$arch $phase first svc OOM kill: none in $(($(date +%s) - api_start)) s"
+		say "$arch $phase first svc OOM kill: none in $(age) s"
 	fi
 }
 
+from=$(date +%s)
 case "$phase" in
 cascade)
-	from=$(date +%s)
-	until in_node "awk '\$4 > 0 {f = 1} END {exit !f}' /root/probe-rec" 2>/dev/null; do
-		[ $(($(date +%s) - api_start)) -lt 1200 ] || break
-		sleep 10
+	n=0
+	while :; do
+		if [ "$(age)" -ge 305 ]; then
+			slo good_pct
+			n=$((n + 1))
+		fi
+		stall
+		if [ "$n" -ge 5 ] && oom_seen; then break; fi
+		[ "$(age)" -lt 1200 ] || break
+		sleep 15
 	done
-	sleep 60
-	fetch
+	rates "" "$from"
 	first_oom
-	dist broken-untouched "$from"
 	;;
 partial)
 	for t in t1 t3; do
@@ -130,25 +127,37 @@ partial)
 		timeout 120 docker exec "$node" sh -c "$cmd" || { echo "FAIL: solution $t"; exit 1; }
 	done
 	from=$(date +%s)
-	sleep 330
-	windows partial
-	fetch
+	sleep 310
+	for i in 1 2 3; do
+		[ "$i" = 1 ] || sleep 240
+		slo good_pct
+		for _ in 1 2 3 4 5; do
+			stall
+			sleep 4
+		done
+	done
+	rates "" "$from"
 	first_oom
-	dist partial "$((from + 180))"
 	;;
 fixed)
-	mira solution --apply --yes || { echo "FAIL: solution"; fetch; tail -n 20 "$out/slo.txt"; exit 1; }
+	mira solution --apply --yes || { echo "FAIL: solution"; docker exec "$node" tail -n 20 /run/m8/slo; exit 1; }
 	from=$(date +%s)
-	say "$arch fixed: solution done $((from - api_start)) s after the API start"
-	windows fixed
+	say "$arch fixed: solution done $(age) s after the API start"
+	rates solution_ "$api_start"
+	slo good_pct_at_end
+	for i in 1 2; do
+		for _ in 1 2 3 4 5; do
+			stall
+			sleep 4
+		done
+		sleep $((300 - $(date +%s) + from + 300 * (i - 1)))
+		slo "good_pct_later$i"
+	done
 	mira check --json >"$out/check-fixed.json"
-	fetch
+	rates "" "$from"
 	first_oom
-	dist fixed "$from"
 	;;
 esac
-if [ "$phase" != cascade ]; then
-	for c in t4-slo t2-stall-check t2-stall-raw; do
-		say "$arch $phase $c min/max: $(range "$phase" "$c")"
-	done
-fi
+docker exec "$node" cat /var/log/m3/run.log >"$out/run.log" 2>/dev/null
+docker exec "$node" cat /run/m8/slo >"$out/slo.txt" 2>/dev/null
+exit 0
