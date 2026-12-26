@@ -11,8 +11,8 @@
 #include <unistd.h>
 
 #define BLOCK (1UL << 20)
-#define VERIFY_PASSES 7 /* the repeat reads come from the cache */
-#define STEP_NS 62500000L /* 16 blocks a second */
+#define VERIFY_PASSES 15 /* the repeat reads come from the cache */
+#define STEP_NS 125000000L /* 8 blocks a second */
 #define NS 1000000000L
 
 static unsigned char first[BLOCK], again[BLOCK];
@@ -44,6 +44,8 @@ int main(void)
 		perror(archive);
 		return 1;
 	}
+	/* no readahead: under memory pressure it is thrown away unread and read again, past the pace */
+	posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
 
 	unsigned long long bytes = 0;
 	off_t off = 0;
@@ -76,9 +78,9 @@ int main(void)
 			next.tv_nsec -= NS;
 			next.tv_sec++;
 		}
-		/* no catching up after a long stall: the read rate never exceeds the pace */
+		/* no catching up after a stall: the read rate never exceeds the pace */
 		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (now.tv_sec - next.tv_sec > 1)
+		if ((now.tv_sec - next.tv_sec) * NS + now.tv_nsec - next.tv_nsec > STEP_NS)
 			next = now;
 		while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR)
 			;

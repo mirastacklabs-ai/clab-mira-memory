@@ -12,10 +12,16 @@ sh /opt/lab/cg-init.sh
 CPU=7
 [ "$(nproc)" -ge 8 ] || CPU=$(($(nproc) - 1))
 
-# write $2 MiB of random data to $1 without leaving it in the page cache
+# write $2 MiB of random data to $1 at 16 MiB/s, without leaving it in the page cache
 mkfile() {
 	[ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -eq $(($2 * 1048576)) ] && return 0
-	dd if=/dev/urandom of="$1" bs=1M count="$2" iflag=fullblock oflag=direct status=none
+	rm -f "$1"
+	n=0
+	while [ "$n" -lt "$2" ]; do
+		dd if=/dev/urandom of="$1" bs=1M seek="$n" count=16 iflag=fullblock oflag=direct conv=notrunc status=none
+		n=$((n + 16))
+		sleep 1
+	done
 	dd of="$1" oflag=nocache conv=notrunc count=0 status=none
 }
 mkfile /var/lib/m8/data.db 288
@@ -45,6 +51,6 @@ fi
 
 taskset -c "$CPU" setsid -f m3-run </dev/null >>/var/log/m3/m3-run.out 2>&1
 pgrep -f '^sh /opt/lab/m8-slo.sh' >/dev/null ||
-	setsid -f sh /opt/lab/m8-slo.sh </dev/null >>/var/log/m8-slo.log 2>&1
+	taskset -c "$CPU" setsid -f sh /opt/lab/m8-slo.sh </dev/null >>/var/log/m8-slo.log 2>&1
 
 mkdir -p /run/mira && touch /run/mira/ready

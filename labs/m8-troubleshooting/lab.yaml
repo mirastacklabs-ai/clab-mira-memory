@@ -76,8 +76,8 @@ checks:
       number: {regex: '^good_pct=([0-9]+)', op: ">=", value: 90}
     hints:
       - |-
-        `tail /run/m8/slo`: each bad second names its reason: restart, stale, slow, stall, victim, uncapped, layout or
-        down.
+        `tail /run/m8/slo`: each bad second names its reason: restart, stale, slow, stall, cache, victim, uncapped,
+        layout or down.
       - "Fix whatever the tokens still name, then give it five minutes."
   - id: t4-report
     task: t4
@@ -106,9 +106,18 @@ solution:
       b=/sys/fs/cgroup/svc/backup
       echo 64M > $b/memory.max
       end=$(($(date +%s) + 150)); v=
+      # read the database's file back in from its own cgroup, at 4 MiB/s (the backup reads 8, the database some)
+      sh -c 'echo $$ >/sys/fs/cgroup/svc/db/cgroup.procs
+        i=0
+        while [ "$i" -lt 288 ]; do
+          dd if=/var/lib/m8/data.db of=/dev/null bs=1M skip="$i" count=4 status=none
+          i=$((i + 4))
+          sleep 1
+        done'
       while [ "$(date +%s)" -lt "$end" ]; do
         v=$(sh /opt/lab/check-stall.sh 2>/dev/null)
         awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 3)}' && break
+        sleep 1
       done
       awk -v v="${v#*=}" 'BEGIN {exit !(v ~ /^[0-9.]+$/ && v + 0 <= 4)}' ||
         { echo "$v"; grep -H . /sys/fs/cgroup/svc/*/memory.current /sys/fs/cgroup/svc/*/memory.max /sys/fs/cgroup/svc/*/memory.pressure; false; }

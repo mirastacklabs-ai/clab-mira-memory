@@ -29,9 +29,9 @@ In the broken state each shortage of `svc` kills two processes, not one: `m5-db`
 file cache. Seen in 2 of 2 shortages, with every service pinned to CPU 7. Once the API has its own limit, each of its
 kills takes one process (7 of 7). This is a good question for the learner: why did the first kill not help?
 
-The leak rate can also be
-read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_MIN`): a known shortcut; ask how they would measure it on a
-real service.
+The leak rate can also be read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_MIN`): the documented shortcut; ask how
+they would measure it on a real service. A constant answer is not ruled out either: the rate is drawn from 45 to 110
+and the report accepts 0.8 to 1.25 times it, so one well chosen number passes about 50 % of draws.
 
 The tutor can `show` `cat /sys/fs/cgroup/svc/*/memory.current`, `memory.events` and `memory.pressure`, and `ps`. Ask
 the learner to run and paste `memory.stat`, `/run/m8/slo`, the supervisor log and the conf.
@@ -43,27 +43,24 @@ Measured on arm64 colima-mira (kernel 7.3.6, MGLRU on). CI figures for amd64 and
 ### t1-leak
 
 The live `m4-api` (started by the supervisor, with its configured rate) is in a cgroup at or below `svc/api` whose
-`memory.max` or `memory.high` is from 32 to 256 MiB, and it serves a new request within 6 s.
+`memory.max` or `memory.high` is from 32 to 256 MiB, and it serves a new request within 15 s.
 
 ### t2-stall
 
 Memory stall of `svc/db` in ms per second, averaged over 6 s. `NA` until one of the two remedies is in place
-(`svc/backup` `memory.max` or `memory.high` at most 96 MiB, or `svc/db` `memory.low` or `memory.min` at least
-320 MiB), or when the database is not running whole in `svc/db`. Threshold `<= 4`.
+(`memory.max` or `memory.high` of at most 96 MiB on the backup's cgroup or a parent up to `svc/backup`, or
+`svc/db` `memory.low` or `memory.min` of at least 320 MiB), or when the database is not running whole in `svc/db`.
+Threshold `<= 4`.
 
 | State | Range (ms/s, 6 s averages) |
 |---|---|
-| Backup not contained, the API above 120 MiB | median 9 to 16; low values down to 0.4 |
-| Backup capped at 64 MiB, after 150 s | 0.3 to 2.1 |
-| `memory.low` 320 MiB on `svc/db`, after 150 s | 0.0 |
-| All three fixes, after 150 s | 0.0 to 0.9 |
+| Nothing fixed, the API from 260 MiB (5 runs of 20 windows) | medians 6.0 to 16.4; windows 1.5 to 42 |
+| All fixes (5 runs of 10 windows) | 0.0 |
 
-The database's refaults separate far better than the stall time: 400 to 1200 pages a second when the backup is not
-contained, at most 15 when it is. The monitor's `stall` reason uses both: more than 10 ms of stall or more than 100
-refaults in a second.
-
-While the database reads its pages back (up to about three minutes after the fix) both can still be high: up to
-55 ms and 600 refaults in the first 30 s, under 17 refaults and 3.3 ms a second after 180 s.
+The check prints `NA` in the broken state, so it fails there however low the stall is. Just after a start, with only
+the leak capped, the database may not stall for minutes: the backup's pages are evicted first. The monitor's `stall`
+reason is stricter than this check: more than 10 ms of stall in a second, or more than 100 refaults a second over two
+seconds (refaults averaged 1100 to 1400 a second broken; at most 1 fixed, from the CI probe).
 
 ### t2-backup
 
@@ -73,28 +70,37 @@ Broken and fixed state: 1 (stopping or faking the backup gives 0).
 counter advance by at least 8 and 16 MiB in 2.5 s, `svc` `memory.max` is at most 640 MiB, and the database and the API
 are in their own cgroups.
 
+The backup streams 8 MiB a second with no readahead and reads each block 16 times (15 of them from the cache). Its
+disk reads, from `/proc/<pid>/io` (5 runs): broken 7.0 to 7.9 MiB/s (worst 5 s 8.3), fixed 8.0 (worst 8.2). The
+database adds 4.3 to 5.4 MiB/s when broken, so the total is at most 14.7 over any 5 s.
+The solution's t2 step also reads the database's file back at 4 MiB/s: the total then peaks at 15.5 MiB/s (one run).
+
 ### t3-victim
 
 The conf and the running processes agree: `m5-db` at -500 or lower, `m4-api` at 0 or higher. Broken 0, fixed 1.
 
 ### t4-slo
 
-At least 90 % good over the last 300 lines of `/run/m8/slo`, only from the running monitor, at least 300 s old.
+At least 90 % good over the last 300 one-second verdicts of the running monitor, at least 300 s old.
 
-Full fix: 95 to 100 (three runs before the replay runs). Every partial fix stays under 90:
+The check does not trust a file: the monitor keeps its last 300 verdicts in its own command line (it re-execs itself
+once a second), and the check also wants it running (state `R` or `S`, going to sleep again within 1.2 s). Seconds in
+which the monitor was stopped count as bad. `/run/m8/slo` is for people to read. Rewriting it, at 20 Hz or with the
+monitor stopped, changes nothing, and a second monitor handed 300 good verdicts drops them. Not caught: a root user
+who writes their own program to pose as the monitor.
 
-| Fixes applied | Good % | Most frequent reason |
+Full fix: 100 in all 5 runs, and 100 for the first 300 samples after the last fix. Every partial fix is 0 by
+construction, because at least one of `cache`, `victim` or `uncapped` is there every second:
+
+| Fixes applied | Good % | Reasons seen (seconds out of the window) |
 |---|---|---|
-| none | 0 | `victim` (with `uncapped`, `stall`) |
-| t1 | 0 | `victim` |
-| t2 | 0 | `victim` and `uncapped` |
-| t3 | 0 | `uncapped` |
-| t1 and t2 | 0 | `victim` |
-| t1 and t3 | 14 and 43 (two runs) | `stall` |
-| t2 and t3 | 0 | `uncapped` |
-
-The rows with 0 are 0 by construction: the reason is present in every second. Without `uncapped`, t2 and t3 alone
-would pass for the first minutes after each start of the API, while it is still small.
+| none | 0 | `cache`, `victim`, `uncapped`, `stall` (89 of 89) |
+| t1 | 0 | `cache`, `victim`, `stall` (89 of 89) |
+| t2 | 0 | `victim`, `uncapped` (90), `stall` (83) |
+| t3 | 0 | `cache`, `uncapped`, `stall` (90) |
+| t1 and t2 | 0 | `victim` (90), `stall` (76) |
+| t2 and t3 | 0 | `uncapped` (90), `stall` (42) |
+| t1 and t3 | 0 (90 s, and 3 windows of 300 s) | `cache`, `stall` (every second) |
 
 ### t4-report
 
@@ -105,8 +111,8 @@ killed.
 ## Sim pitfalls
 
 - Fixing only the leak does not stop the database reading its pages back: the backup is the one taking them.
-- Capping the API makes it hit its own limit every few minutes. That is containment working: it is killed inside
-  `svc/api` and restarted, and the database is not affected.
+- In the fixed state the API is still OOM killed every few minutes: the leak is contained, not repaired. `oom_kill`
+  rises in `svc/api/memory.events`, the supervisor logs signal 9 and restarts it, and the database is not affected.
 - Right after each such restart the pressure is gone for a while. Judge by minutes, not by one sample.
 - Restarting the database costs good seconds, and its pages have to be read back.
 - Charges stay with the cgroup that first read a page.
