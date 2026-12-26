@@ -5,7 +5,6 @@ module: M2
 title: Free vs available
 summary: Read a cgroup's cache and anonymous memory, then fix an alert that pages on page cache.
 topology: m2-page-cache.clab.yml
-telemetry: false
 ready:
   timeout: 180s
   probes:

@@ -5,7 +5,6 @@ module: M4
 title: Memory leak
 summary: Tell a leak from a big process by measuring growth over time, then contain it with a cgroup limit.
 topology: m4-memory-leak.clab.yml
-telemetry: false
 ready:
   timeout: 120s
   probes:

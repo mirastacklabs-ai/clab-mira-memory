@@ -5,7 +5,6 @@ module: M5
 title: Swap and thrashing
 summary: A database stalls although nothing crashes. Find what it waits for and give its working set room.
 topology: m5-swap-thrashing.clab.yml
-telemetry: false
 ready:
   timeout: 180s
   probes:

@@ -5,7 +5,6 @@ module: M7
 title: Huge pages and the TLB
 summary: A small in-memory database takes a page fault for every 4 KiB it touches. Make it ask for huge pages.
 topology: m7-hugepages.clab.yml
-telemetry: false
 ready:
   timeout: 120s
   probes:

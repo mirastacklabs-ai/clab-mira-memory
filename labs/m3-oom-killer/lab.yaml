@@ -5,7 +5,6 @@ module: M3
 title: Overcommit and the OOM killer
 summary: A database keeps dying. Find who killed it and why, then make the kernel pick another victim, for good.
 topology: m3-oom-killer.clab.yml
-telemetry: false
 ready:
   timeout: 120s
   probes:
