@@ -5,7 +5,6 @@ module: M6
 title: cgroup v2 memory limits
 summary: A service keeps restarting inside its cgroup. Measure what a job needs, then set memory.max and memory.high.
 topology: m6-cgroup-limits.clab.yml
-telemetry: false
 ready:
   timeout: 120s
   probes:

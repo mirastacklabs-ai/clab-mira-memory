@@ -5,7 +5,6 @@ module: M1
 title: Virtual memory and maps
 summary: Read a live process's address space from /proc, then tell reserved memory from resident and shared memory.
 topology: m1-virtual-memory.clab.yml
-telemetry: false
 ready:
   timeout: 120s
   probes:

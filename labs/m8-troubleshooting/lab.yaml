@@ -5,7 +5,6 @@ module: M8
 title: "Incident: pressure cascade"
 summary: A server under memory pressure with three faults feeding each other. Triage it, fix each with the least damage, hold the SLO.
 topology: m8-troubleshooting.clab.yml
-telemetry: false
 ready:
   timeout: 240s
   probes:
