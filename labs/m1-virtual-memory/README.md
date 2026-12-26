@@ -8,7 +8,8 @@ mira lab status                                  # shows the node's container na
 docker exec -it clab-mira-memory-m1-virtual-memory-node bash
 ```
 
-On macOS add `--context` with the docker context `mira lab status` names (for example `colima-mira`).
+After `mira vm up` you need no `--context`. If your current Docker context is not the one `mira lab status`
+names, add `--context <that context>` after `docker`.
 
 ## Background
 

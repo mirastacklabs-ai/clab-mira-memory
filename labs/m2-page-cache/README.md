@@ -9,7 +9,8 @@ docker exec -it clab-mira-memory-m2-page-cache-node bash
 ```
 
 `mira lab status` shows the container name.
-On macOS add `--context` with the docker context `mira lab status` names (for example `colima-mira`).
+After `mira vm up` you need no `--context`. If your current Docker context is not the one `mira lab status`
+names, add `--context <that context>` after `docker`.
 
 ## Background
 
@@ -80,7 +81,8 @@ cache is full, firing when anonymous memory takes most of the limit.
 - Keep `/etc/m2/alert.conf` and the limits of the cgroup as they are.
 
 One check, `t2-alert`, puts the cgroup into both states, in random order, and runs your alert in each. It passes
-only when the alert says `OK` with the cache and `ALERT` with anonymous memory. It can take 25 seconds.
+only when the alert says `OK` with the cache and `ALERT` with anonymous memory. It usually takes 10 to 11 seconds and
+at most about 20; the lab stops it at 30.
 
 Check your work with `mira lab check`; `mira lab hint --check <check-id>` helps with one check.
 

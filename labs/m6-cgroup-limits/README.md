@@ -9,7 +9,8 @@ mira lab status                                  # shows the node's container na
 docker exec -it clab-mira-memory-m6-cgroup-limits-node bash
 ```
 
-On macOS add `--context` with the docker context `mira lab status` names (for example `colima-mira`).
+After `mira vm up` you need no `--context`. If your current Docker context is not the one `mira lab status`
+names, add `--context <that context>` after `docker`.
 
 ## Background
 
@@ -31,6 +32,10 @@ exits (after a short pause, longer after some exits). The worker does one job af
 | `memory.events` | counters: `low`, `high`, `max` (times a boundary was hit), `oom` (limit reached and allocation about to fail), `oom_kill` (processes killed) |
 | `memory.events.local` | the same, without the child groups |
 | `memory.stat` | what the memory is: `anon`, `file`, `kernel`, and more |
+
+Before kernel 6.12, such as on 6.8 (the stock Colima kernel), `memory.peak` cannot be reset at all. This lab needs no
+reset: the earlier peak is capped by the limit, so once you raise `memory.max`, the first job that finishes sets a
+higher peak, which `cat` shows. For a fresh peak, start over with `mira lab reset`.
 
 `memory.max` protects the rest of the machine from the group. `memory.high` gives the group an early brake: a process
 above it gets slower, which you can see and act on, before the hard limit kills it. Under heavy throttling a job can

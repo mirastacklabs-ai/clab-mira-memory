@@ -60,15 +60,14 @@ The first start is slower: it pulls images.
 ### Open a shell on the node
 
 Every lab has one node, called `node`. Its container is `clab-mira-memory-<lab-id>-node`; `mira lab status` names it.
-On macOS add `--context` with the docker context that `mira lab status` names:
+After `mira vm up` you need no `--context`:
 
 ```sh
-# macOS (with the mira-lab VM)
-docker --context colima-mira-lab exec -it clab-mira-memory-m1-virtual-memory-node bash
-
-# Linux
 docker exec -it clab-mira-memory-m1-virtual-memory-node bash
 ```
+
+If your current Docker context is not the one `mira lab status` names (you switched it, or you run the labs in your own
+VM), add `--context <that context>` after `docker`.
 
 The lab ids are `m1-virtual-memory`, `m2-page-cache`, `m3-oom-killer`, `m4-memory-leak`, `m5-swap-thrashing`,
 `m6-cgroup-limits`, `m7-hugepages` and `m8-troubleshooting`. `exit` leaves the shell; the lab keeps running.

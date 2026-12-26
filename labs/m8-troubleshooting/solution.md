@@ -1,6 +1,7 @@
 # M8 solution
 
-Run these as root inside the node (macOS: add `--context <the context mira lab status names>`):
+Run these as root inside the node (if your current Docker context is not the one `mira lab status` names, add
+`--context <that context>` after `docker`):
 
 ```sh
 docker exec -it clab-mira-memory-m8-troubleshooting-node bash
