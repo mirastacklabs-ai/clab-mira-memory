@@ -44,6 +44,8 @@ int main(void)
 		perror(archive);
 		return 1;
 	}
+	/* no readahead: under memory pressure it is thrown away unread and read again, past the pace */
+	posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
 
 	unsigned long long bytes = 0;
 	off_t off = 0;
