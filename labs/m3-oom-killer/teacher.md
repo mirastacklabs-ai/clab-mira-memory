@@ -36,8 +36,8 @@
 - t2: `oom_score_adj` (-1000 to 1000, inherited by children, lost with the process), persistence in the launcher's
   configuration (systemd: `OOMScoreAdjust=`), `memory.oom.group`.
 
-`DB_MB` is random from 120 to 150 on every start. The tutor can `show` `cat /sys/fs/cgroup/svc/memory.events`, `ps`
-and `cat /proc/<pid>/oom_score_adj`; ask the learner to run and paste `run.log`, `dmesg` and the conf.
+`DB_MB` is random from 120 to 150 on every start. The tutor can `show` `cat /sys/fs/cgroup/svc/memory.events` and
+`ps`; ask the learner to show `cat /proc/<pid>/oom_score_adj`, and to run and paste `run.log`, `dmesg` and the conf.
 
 Scores measured on arm64 (`/proc/<pid>/oom_score`, rescaled against the whole machine):
 

@@ -8,7 +8,8 @@ mira lab status                                     # shows the container name
 docker exec -it clab-mira-memory-m3-oom-killer-node bash
 ```
 
-On macOS add `--context` with the docker context `mira lab status` names (for example `colima-mira`).
+After `mira vm up` you need no `--context`. If your current Docker context is not the one `mira lab status`
+names, add `--context <that context>` after `docker`.
 
 ## Background
 

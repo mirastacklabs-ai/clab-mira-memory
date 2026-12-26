@@ -56,7 +56,12 @@ The leak rate can also be read from `/proc/<pid>/environ` of `m4-api` (`LEAK_MB_
 they would measure it on a real service. A constant answer is not ruled out either: the rate is drawn from 45 to 110
 and the report accepts 0.8 to 1.25 times it, so one well chosen number passes about 50 % of draws.
 
-The tutor can `show` `cat /sys/fs/cgroup/svc/*/memory.current`, `memory.events` and `memory.pressure`, and `ps`. Ask
+`/etc/m3/services.conf` shows `LEAK_MB_MIN` on the `m4-api` line too, as `environ` does. Do not point the learner at
+either value. The report check (`t4-report`) still requires the three names, `leak_rate_mb_min` from 0.8 to 1.25
+times that configured rate, and at least 45 of the last 60 seconds good.
+
+The tutor can `show` `ps`, and one named cgroup file such as `cat /sys/fs/cgroup/svc/db/memory.current`. `show` takes
+no globs, so the learner shows `cat /sys/fs/cgroup/svc/*/memory.current`, `memory.events` and `memory.pressure`. Ask
 the learner to run and paste `memory.stat`, `/run/m8/slo`, the supervisor log and the conf.
 
 ## Checks

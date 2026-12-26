@@ -25,8 +25,8 @@ mira lab check
 
 The course lists Linux Compute under `requires`: take it first if you can. It is advice, and the labs run without it.
 
-On macOS `mira` uses the `colima-mira-lab` context that `mira vm up` creates, else `colima-mira`. To run the labs in
-`colima-mira` when both exist, pass `--context colima-mira` or set `MIRA_DOCKER_CONTEXT=colima-mira`.
+After `mira vm up` you need no `--context`: on macOS `mira` uses the `colima-mira-lab` context it creates. To run the
+labs elsewhere, pass your own context with `--context` or set `MIRA_DOCKER_CONTEXT`.
 
 The [learner guide](docs/guide/README.md) has [getting started](docs/guide/getting-started.md), the
 [concepts](docs/guide/concepts.md), the [tools](docs/guide/tools.md) and
@@ -48,7 +48,8 @@ The [learner guide](docs/guide/README.md) has [getting started](docs/guide/getti
 ## Work in a lab
 
 Each lab has one node. There is no `mira lab shell`: `mira lab status` names the container and its docker context,
-and you open a shell with Docker (on macOS add `--context <that context>`):
+and you open a shell with Docker (if that is not your current Docker context, add `--context <that context>` after
+`docker`):
 
 ```sh
 mira lab status

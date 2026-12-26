@@ -5,7 +5,8 @@ Level: L4. Uses the skills of M2 to M6.
 The ticket: "The API box pages every few minutes. Restarting things did not help."
 
 Deploy with `mira lab start memory/m8`, then find the container with `mira lab status` and open a shell:
-`docker exec -it clab-mira-memory-m8-troubleshooting-node bash` (macOS: add `--context <the context status names>`).
+`docker exec -it clab-mira-memory-m8-troubleshooting-node bash`. After `mira vm up` you need no `--context`; if your
+current Docker context is not the one `mira lab status` names, add `--context <that context>` after `docker`.
 The lab has no memory swap.
 
 Three services share the cgroup `/sys/fs/cgroup/svc` (`memory.max` 640 MiB), each in its own child:

@@ -9,7 +9,7 @@ the operating system as unsupported, which is expected.
 |---|---|
 | Docker cannot be reached | macOS: `mira vm status`, then `mira vm up`. Linux: check that the Docker service runs |
 | `a lab ... is already active` | `mira lab stop` |
-| a containerlab lab with that name already exists | a leftover container: remove it with `docker rm -f` (macOS: add `--context colima-mira-lab`) |
+| a containerlab lab with that name already exists | a leftover container: remove it with `docker rm -f` (on another context than your current one, add `--context <that context>`) |
 | the image cannot be pulled | check your network and that the VM can reach `ghcr.io` |
 | `no active lab in this docker context` | you are on another context than the one you started in: check `--context` and `MIRA_DOCKER_CONTEXT` |
 | the course needs a newer core | `mira version`: you need v0.3.0 or newer |

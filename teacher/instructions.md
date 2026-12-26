@@ -215,8 +215,20 @@ Evidence: the mode file, the arena's `smaps` block (`Size`, `AnonHugePages`, `Vm
 ## m8: incident
 
 Do not name the faults. Ask for symptoms, then the file that would confirm each: per-child `memory.events`,
-`memory.pressure`, `memory.stat`; `ps` twice; `/var/log/m3/run.log`; `/run/m8/slo`, whose tokens `restart`,
-`stale`, `slow`, `stall` say why a second was bad.
+`memory.pressure`, `memory.stat`; `ps` twice; `/var/log/m3/run.log`; `/run/m8/slo`, whose reason tokens say why a
+second was bad:
+
+| Reason | Meaning |
+|---|---|
+| `restart` | the database process is not the one of the second before |
+| `stale` | the database's stats (`/run/m5/stats`) are more than 5 s old |
+| `slow` | the database did fewer than 1600 reads in the last second |
+| `stall` | the database's cgroup stalled on memory for more than 10 ms in the last second, or read more than 100 pages of its file back a second over the last two |
+| `cache` | the backup can still push out the database's pages |
+| `victim` | the OOM killer's preference is wrong, running or in the conf |
+| `uncapped` | the API has no memory limit from 32 to 256 MiB on its own cgroup |
+| `layout` | a service is outside its cgroup, `svc` lost its limit, or the database no longer does its whole job |
+| `down` | the API or the backup has been away or stopped for more than 15 s |
 
 Misconceptions:
 
