@@ -44,8 +44,9 @@ about 4 % of one CPU: it is waiting, not computing.
 
 PSI counts only the wait for **workingset** refaults: pages the kernel still remembers as part of the working set. How
 many refaults it marks that way depends on its LRU. On a classic-LRU host (MGLRU off,
-`/sys/kernel/mm/lru_gen/enabled` = `0x0000`) barely any are marked, so `t2-psi` can look quiet although the database
-thrashes. `workingset_refault_file` counts every evicted page read back, so `t2-refaults` fails there all the same.
+`/sys/kernel/mm/lru_gen/enabled` = `0x0000`) barely any are marked, so the stall time can look quiet although the database
+thrashes. `workingset_refault_file` counts every evicted page read back, so `t2-refaults` fails there all the same and
+`t2-psi` gives `NA`.
 
 ### t1-diag
 
@@ -95,7 +96,7 @@ Growth of `workingset_refault_file` in the `memory.stat` of the live `m5-db`'s c
 | Broken (colima-mira) | 5 | 1381 to 1765 |
 | Fixed by the solution | 5 | 0 |
 
-The threshold is under a tenth of the best broken value and far above the fixed one. CI values are under CI ranges.
+The threshold is under a fifth of the lowest broken value (579/s, on CI) and far above the fixed one. CI values are under CI ranges.
 The ready probe waits for this counter to rise.
 
 The fixed rows above and below were measured at 512M. With the largest data file (304 MiB) 512M did not hold: up to
