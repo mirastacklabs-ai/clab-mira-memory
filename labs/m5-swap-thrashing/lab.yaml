@@ -35,7 +35,7 @@ checks:
         processes: who holds memory that can't be evicted here?
   - id: t2-psi
     task: t2
-    desc: the database's cgroup hardly stalls on memory
+    desc: the database's cgroup no longer thrashes and hardly stalls on memory
     node: node
     cmd: sh /opt/lab/check-stall.sh
     expect:
@@ -43,7 +43,8 @@ checks:
     hints:
       - |-
         There is no swap here: anonymous memory stays put, so the database's file pages are the only thing the kernel
-        can evict.
+        can evict. `NA` here means the database can't run, or still reads evicted pages back: a short stall time counts
+        only once that has stopped.
       - |-
         Give the working set room: compare the limit of the database's group with what is charged to it, again after
         each change you make. Then watch `total=` stop growing; give the cache a minute or two to refill.
