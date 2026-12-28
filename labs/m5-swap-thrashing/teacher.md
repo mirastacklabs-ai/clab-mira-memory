@@ -63,7 +63,7 @@ Memory stall time (`some`, `total=` delta) of the cgroup of the live `m5-db`, in
 per second in the same 8 s (the limit of `t2-refaults`).
 
 That second condition decides on kernel 6.8, the one `mira vm up` gives learners: there the broken lab stalls for only
-2.4 to 5.5 ms/s, so the stall time alone could pass before any fix. If a learner asks why a low stall time shows as
+2.4 to 6.9 ms/s, so the stall time alone could pass before any fix. If a learner asks why a low stall time shows as
 `NA`, that is the lesson: little time lost is not proof that the thrashing stopped.
 
 | State | Samples | Range (ms/s) |
@@ -74,8 +74,8 @@ That second condition decides on kernel 6.8, the one `mira vm up` gives learners
 | Broken after moving the indexer to `batch` | 5 | 12.7 to 23.8 |
 | Fixed (`db` at 512M), 0 to 50 s after the change (refilling) | one run, every 8 s | 18.1 falling to 3.5 |
 | Fixed, 55 s or more after the change | more than 10 | 0.0 to 1.3 |
-| Kernel 6.8: broken, and after moving the indexer to `batch` | 7 | 2.4 to 5.5 (at 1887 to 1903 refaults/s: `NA`) |
-| Kernel 6.8: fixed by the solution | 5 | 0.0 |
+| Kernel 6.8: broken, and after moving the indexer to `batch` | 14, over 2 starts | 2.4 to 6.9 (at 1764 to 1903 refaults/s: `NA`) |
+| Kernel 6.8: fixed by the solution | 10, over 2 starts | 0.0 |
 
 The worst fixed sample once the cache has refilled (1.3) times 1.5 is under 4. No limit on the stall time alone keeps
 the margin to the broken samples of kernel 6.8, so the refault condition does: the lowest broken rate seen (579/s) is
