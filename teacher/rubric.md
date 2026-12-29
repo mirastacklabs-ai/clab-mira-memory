@@ -82,7 +82,7 @@ Results: `m5-diag.txt`.
 | Check | Proves |
 |---|---|
 | `t1-diag` | the stalling cgroup and the process pinning its memory were found |
-| `t2-psi` | the database hardly loses time to memory stalls (at most 4 ms/s) |
+| `t2-psi` | the database hardly loses time to memory stalls (at most 4 ms/s) and no longer thrashes |
 | `t2-refaults` | evicted file pages are no longer read back (at most 100 a second) |
 | `t2-work` | nothing was stopped, shrunk or unlimited to get there |
 
